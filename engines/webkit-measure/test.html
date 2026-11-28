@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Text width across line break opportunities</title>
+<style>
+@font-face { font-family: "WebKit Measure Test"; src: url(data:font/ttf;base64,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); }
+body { font: 15px/1.4 -apple-system, system-ui, sans-serif; margin: 20px; max-width: 46em; }
+h1 { font-size: 18px; } h2 { font-size: 15px; margin: 22px 0 4px; }
+p { margin: 4px 0; }
+.line { position: relative; margin: 10px 0 10px 150px; font: 50px/1 "WebKit Measure Test"; }
+.line::before { content: attr(data-label); position: absolute; right: 100%; margin-right: 12px;
+  top: 16px; font: 13px -apple-system, system-ui, sans-serif; white-space: nowrap; }
+.text { background: #cfe3ff; }
+.marker { display: inline-block; width: 4px; height: 50px; background: #e00; vertical-align: top; }
+.expected { position: absolute; top: -6px; height: 62px; width: 2px; background: #080; }
+.keep-all .text { word-break: keep-all; }
+output { font: 13px -apple-system, system-ui, sans-serif; margin-left: 12px; vertical-align: 18px; white-space: nowrap; }
+.wrong { color: #c00; font-weight: 600; }
+#summary { font-weight: 600; } #results { white-space: pre-wrap; }
+</style>
+<h1>Text width across line break opportunities</h1>
+<p>Each line below is one text node in a small test font, followed by a red marker.
+The blue background is the text&rsquo;s layout box. The green line is where the text
+ends when shaped whole (HarfBuzz and Core Text agree), so the red marker should start
+at the green line. The font&rsquo;s rules apply across line break opportunities, so a
+browser that measures each piece between them alone, and adds the widths up, lays the
+line out wider than it draws it.</p>
+<p>In the font, <code>x</code> is a filled box, <code>y</code> a hollow one; every glyph
+is 30px wide except the empty one the rules swap in.</p>
+<p id="summary"></p>
+<h2>1. <code>x}{y</code></h2>
+<p>calt: <code>}</code> becomes an empty glyph with no advance when <code>{</code> follows, so the line draws as <code>x{y</code>.</p>
+<div class="line" id="c0-normal" data-label="word-break: normal"><span class="text">x}{y</span><span class="marker"></span><span class="expected" style="left: 90.0px"></span><output></output></div>
+<div class="line keep-all" id="c0-keep-all" data-label="word-break: keep-all"><span class="text">x}{y</span><span class="marker"></span><span class="expected" style="left: 90.0px"></span><output></output></div>
+<h2>2. <code>x)(y</code></h2>
+<p>kern: the pair <code>)(</code> is kerned by &minus;300 units (&minus;15px).</p>
+<div class="line" id="c1-normal" data-label="word-break: normal"><span class="text">x)(y</span><span class="marker"></span><span class="expected" style="left: 105.0px"></span><output></output></div>
+<div class="line keep-all" id="c1-keep-all" data-label="word-break: keep-all"><span class="text">x)(y</span><span class="marker"></span><span class="expected" style="left: 105.0px"></span><output></output></div>
+<h2>3. <code>x-y-y</code></h2>
+<p>calt: the first <code>-</code> becomes an empty glyph with no advance, because <code>y-y</code> follows it. The context reaches past the next piece: adding what shaping each pair of neighboring pieces together changes would still give 150px.</p>
+<div class="line" id="c2-normal" data-label="word-break: normal"><span class="text">x-y-y</span><span class="marker"></span><span class="expected" style="left: 120.0px"></span><output></output></div>
+<div class="line keep-all" id="c2-keep-all" data-label="word-break: keep-all"><span class="text">x-y-y</span><span class="marker"></span><span class="expected" style="left: 120.0px"></span><output></output></div>
+
+<h2>Results</h2>
+<pre id="results"></pre>
+<script>
+const CASES = [{"text": "x}{y", "pieces": ["x}", "{y"], "widths": [60.0, 60.0], "whole": 90.0, "summed": 120.0, "paired": 90.0}, {"text": "x)(y", "pieces": ["x)", "(y"], "widths": [60.0, 60.0], "whole": 105.0, "summed": 120.0, "paired": 105.0}, {"text": "x-y-y", "pieces": ["x-", "y-", "y"], "widths": [60.0, 60.0, 30.0], "whole": 120.0, "summed": 150.0, "paired": 150.0}];
+function measure() {
+  const out = [];
+  for (const [i, c] of CASES.entries()) {
+    for (const mode of ["normal", "keep-all"]) {
+      const line = document.getElementById(`c${i}-${mode}`);
+      const w = line.querySelector(".text").getBoundingClientRect().width;
+      const ok = Math.abs(w - c.whole) < 0.5;
+      const pieces = c.pieces.map((p, j) => `${p} ${c.widths[j]}`).join(" + ");
+      line.querySelector("output").innerHTML = `width ${w}px, expected ${c.whole}px` +
+        (ok ? "" : ` <span class="wrong">&#x2717; pieces: ${pieces}</span>`);
+      out.push({text: c.text, mode, width: w, expected: c.whole, summed: c.summed, paired: c.paired, ok});
+    }
+  }
+  const bad = out.filter(r => !r.ok).length;
+  document.getElementById("summary").textContent = bad ?
+    `FAIL: ${bad} of ${out.length} lines are laid out at another width than they are drawn.` :
+    `PASS: all ${out.length} lines are laid out at the width they are drawn.`;
+  document.getElementById("results").textContent = navigator.userAgent + "\n" +
+    out.map(r => `${r.ok ? "ok  " : "FAIL"} ${r.mode.padEnd(8)} ${r.text.padEnd(6)} width ${r.width}, expected ${r.expected}`).join("\n");
+  return out;
+}
+document.fonts.ready.then(measure);
+</script>
