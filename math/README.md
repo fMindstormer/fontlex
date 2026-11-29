@@ -312,20 +312,22 @@ By screenshot, as for Fontlex Math:
 - **Chrome 155:** 348 of 349 lines the same (before accents). The
   exception is a line that mixes Greek and Latin letters inside a construct
   (see below).
-- **WebKit (macOS 27):** Safari's WebKit draws all 388 the same, Greek
-  letters included; Playwright's build of WebKit 27.2 draws 4 nested
-  fractions 1 pixel apart. With `word-break: keep-all`, every line is as
-  wide as drawn but 25 with Greek letters and 3 with a space inside;
-  without it, 78 aren't, and Safari's WebKit left the ends of 2 long lines
-  unpainted. Typing key by key ends as setting the text at once does.
-- **Chromium 139 and Firefox 160, on Linux and on Windows:** 363 of 388.
+- **WebKit (macOS 27):** Playwright's build of WebKit 27.2 draws 389 of
+  393 the same, Greek letters included, and 4 lines (3 of them nested
+  fractions) 1 pixel apart. Safari's WebKit drew all 388 lines of the
+  font with constructs of 24 characters the same. With `word-break:
+  keep-all`, every line is as wide as drawn but 25 with Greek letters and
+  3 with a space inside; without it, 78 of 388 weren't, and Safari's
+  WebKit left the ends of 2 long lines unpainted. Typing key by key ends
+  as setting the text at once does.
+- **Chromium 139 and Firefox 160, on Linux and on Windows:** 368 of 393.
   The other 25 mix Greek and Latin letters inside a construct. Typing key
   by key ends as setting the text at once does.
 - **Chrome 158 and Firefox 158:** their HarfBuzz (14.5) mixes up glyph ids
   32,768 apart in a coverage cache, fixed in 14.6.0, and 0.5.0's font drew
   32 and 36 more lines wrong there (1,565 of 5,087 `verify.py` lines in
   Chrome 158's HarfBuzz). The glyphs are now ordered around it
-  ([theory/README.md](../theory/README.md)): Chrome 158 draws 362 of 388 as
+  ([theory/README.md](../theory/README.md)): Chrome 158 draws 367 of 393 as
   Chromium 139 does, and one more 1 pixel apart; in its HarfBuzz, every
   `verify.py` line is right. Firefox 158 wasn't rechecked; CI checks
   Firefox 160.
@@ -373,6 +375,6 @@ constructs of 24 characters.
   `hat(xy)` is x̂ŷ. The exception is `vec` over two or more letters, one
   arrow over them all, as LaTeX's `\overrightarrow`. For an accented
   letter with a script, write `hat(x)_1`; `hat(x_1)` stays text.
-- Native Windows apps (DirectWrite) lay out 372 of the 387 lines checked.
+- Native Windows apps (DirectWrite) lay out 375 of the 392 lines checked.
   The others mix Greek and Latin letters inside a construct, as in Chrome
   ([engines/README.md](../engines/README.md)).

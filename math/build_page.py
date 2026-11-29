@@ -248,7 +248,7 @@ textarea#code { min-height: 46.7rem; white-space: pre; word-break: keep-all; ove
     where they belong, but take no room of their own.</li>
     <li><b>Where it's checked.</b> HarfBuzz (the shaper in Chrome and Firefox) and Core Text (Safari, macOS)
     against a model of the notation. By screenshot, Chrome and Safari's WebKit on macOS, and Chromium and Firefox
-    on Linux and Windows. Native Windows apps, which shape with DirectWrite, lay out 372 of the 387 lines checked
+    on Linux and Windows. Native Windows apps, which shape with DirectWrite, lay out 375 of the 392 lines checked
     as HarfBuzz does; the others mix Greek and Latin letters inside a construct (<a href="https://github.com/fMindstormer/fontlex/blob/main/engines/README.md">details</a>).</li>
   </ul>
 

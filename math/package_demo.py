@@ -86,16 +86,18 @@ Limits
 
 Tested
 ------
-20,087 lines compared glyph by glyph with a separate model of the notation,
+20,092 lines compared glyph by glyph with a separate model of the notation,
 in HarfBuzz 14.6.0 (the shaper in Chrome, Edge and Firefox) and Core Text
 (Safari, macOS): all the same. In Chromium 139 and Firefox 160 on Linux and
-on Windows, 363 of 388 lines draw the same pixels as HarfBuzz's layout (the
+on Windows, 368 of 393 lines draw the same pixels as HarfBuzz's layout (the
 other 25 mix Greek and Latin); in Chrome 158, all but one of those, 1 pixel
 apart. Chrome 158's HarfBuzz (14.5, as in Firefox 158) mixes up glyph ids
 32,768 apart, fixed in 14.6.0, and the font's glyphs are ordered around it.
 Before accents, in Chrome 155, 348 of 349 lines were the same, with the same
-exception. In Safari's WebKit all 388 are the same, Greek ones included.
-In native Windows apps, which shape text with DirectWrite, 372 of the 387
+exception. In WebKit (Playwright's build), 389 of 393 are the same, Greek
+ones included, and 4 are 1 pixel apart; with constructs of 24 characters,
+Safari's own WebKit drew all 388 the same.
+In native Windows apps, which shape text with DirectWrite, 375 of the 392
 lines checked come out as in HarfBuzz; the others mix Greek and Latin
 letters inside a construct, as in Chrome (engines/README.md in the
 repository).
