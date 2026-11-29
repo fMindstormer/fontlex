@@ -79,13 +79,22 @@ into its glyph (`rtl_keyed` in `markdown/passes.py`). With the
 link-destination passes minimized first (1,459 states to 172), Markdown's
 come to 39 KB. They also need room. HarfBuzz's packer, which saves these fonts, keeps a
 lookup out of an extension lookup only while 8 bytes for every Extension
-subtable, and the unwrapped subtables, come to under 64 KB. Markdown had
+subtable, and the unwrapped subtables, come to under 64 KB, and the same
+again with every lookup's own table counted and the unwrapped subtables'
+coverages not. Markdown had
 9,242 subtables, 74 KB of such records, so none fitted, however small.
 Class-based rules for the emphasis rounds (a subtable per group of
 closers, not per rule) and nested substitutions shared across passes
 bring that to 3,844 (Markdown Sans: 10,341 to 4,943), and about 40 KB of
 reverse chaining lookups now fit: all 59 of Markdown's stay out, and the
-build checks that they do.
+build checks that they do. Relaxed Math's 51 fitted with under 2 KB to
+spare, until constructs of 30 characters instead of 24 brought its nested
+lookups from 1,650 to 2,034 and put 7 of them inside extension lookups.
+One glyph was in every nested lookup: the glyph freed last is the first
+reused, so it held a value in nearly every pass, and each time its new
+mapping needed a nested lookup that didn't map it yet. A freed glyph in
+550 of them is now passed over (`Font.unused` in `math/mathfont.py`),
+which leaves 844 and 5 KB to spare.
 
 What still differs in Markdown:
 

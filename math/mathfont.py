@@ -54,6 +54,13 @@ ACCENT_SHAPES = {"h": (0x2C6, 1), "b": (0xAF, 1), "v": (0x2192, 0.5), "d": (0x2D
                  "t": (0x2DC, 1)}
 FILTER = 0x0010
 SKELETON = mp.SKELETON
+# The relaxed notation's font doesn't reuse a freed glyph that is in this
+# many pool lookups (Font.unused): fewer than the 844 that B's blank is in
+# (every Derive onto B maps it to that pass's values), so that no reused
+# glyph makes the pool larger. At 30 characters, 500 to 600 give 844 pool
+# lookups and 700 gives 1,344; 300 gives 847, but leaves so many glyphs
+# unused that the font needs 1,000 more, and its WOFF2 is 5% larger.
+POOL_CAP = 550
 
 
 class Font:
@@ -90,6 +97,7 @@ class Font:
         self.inserts = {}        # virtual tokens before a character -> its glyph's number
         self.recycling = False   # reuse the glyphs of values no token holds any more
         self.keyed = False       # right-to-left passes on their values' keys (keyed_rtl)
+        self.pool_cap = None     # a freed glyph in this many pool lookups isn't reused (unused)
         self.free = []
         self.freed = 0
         self.shown = {}          # a reused glyph's name -> the name of what it draws (reuse)
@@ -106,10 +114,11 @@ class Font:
             return self.final_glyph(v)
         key = (family, v)
         name = self.names.get(key)
-        if name is None and self.free:
-            name = self.free.pop()
-            self.names[key] = name
-            self.value_of[name] = key
+        if name is None:
+            name = self.unused()
+            if name is not None:
+                self.names[key] = name
+                self.value_of[name] = key
         if name is None:
             name = f"_{family}{len(self.names) + self.freed}"
             self.b.empty(name, 0, gdef_class=3)
@@ -134,6 +143,23 @@ class Font:
             del self.value_of[name]
             self.free.append(name)
             self.freed += 1
+
+    def unused(self):
+        """A glyph to give a new use (recycle): the one freed last, passing
+        over any already in pool_cap pool lookups, or None.
+
+        The glyph freed last is the first reused, so one glyph is reused in
+        nearly every pass, and each of its lives maps it in pool lookups
+        (nested) anew, to other glyphs, where a pool lookup can map it to
+        only one. With no cap, it was in every pool lookup, and each new
+        mapping of it took a new one: Relaxed Math at 30 characters had
+        2,034 pool lookups of 2,601, too many for its reverse chaining
+        lookups to stay out of Extension ones (fontbuild.build_gsub)."""
+        k = len(self.free) - 1
+        if self.pool_cap is not None:
+            while k >= 0 and len(self.pool_of.get(self.free[k], ())) >= self.pool_cap:
+                k -= 1
+        return self.free.pop(k) if k >= 0 else None
 
     def temp_glyph(self, i):
         """A transducer's i-th output, which the strip after it turns back
@@ -181,10 +207,12 @@ class Font:
         apart. It keeps the dead glyph's name, which the lookups made so far
         use, until the font is written (named)."""
         b = self.b
-        if not (self.recycling and self.free and b.order[-1] == name and b.classes.get(name) == 3
+        if not (self.recycling and b.order[-1] == name and b.classes.get(name) == 3
                 and b.metrics[name][0] == 0):
             return name
-        slot = self.free.pop()
+        slot = self.unused()
+        if slot is None:
+            return name
         assert b.classes[slot] == 3 and b.metrics[slot][0] == 0 and b.glyphs[slot].numberOfContours == 0
         b.order.pop()
         del b.ids[name], b.classes[name]
@@ -880,7 +908,7 @@ def split(font, back_cd, ahead_cd, rules, extra, flag, sees):
         for h in range((len(os) + MANY - 1) // MANY):
             # dead track glyphs, where the font recycles them: the second
             # step leaves none of these in the text
-            temp[(g, h)] = font.free.pop() if font.recycling and font.free else font.temp_mark()
+            temp[(g, h)] = (font.recycling and font.unused()) or font.temp_mark()
     group = {(g, o): temp[(g, i // MANY)] for g, os in many.items() for i, o in enumerate(os)}
     first = [(b, a, {g: group.get((g, o), o) for g, o in m.items()}) for b, a, m in rules]
     second = [(b, a, {group[(g, o)]: o for g, o in m.items() if g in many}) for b, a, m in rules]
@@ -1410,6 +1438,7 @@ def build_font(font, verbose=False, relaxed=False):
     font.recycling = True
     if relaxed:
         font.keyed = True
+        font.pool_cap = POOL_CAP
         relaxed_commands(font)
         J, SP = relaxed_initial(font)
         prog = front.front() + P.program(relaxed=True)

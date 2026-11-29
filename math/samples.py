@@ -189,5 +189,7 @@ RELAXED_EDGES = [
     "vec(v)/(1+hat(x))", "hat(x)y", "tilde(f)(x)", "ddot(x) = -x", "((((hat(x))))", "(((((hat(x)))))",
     "dot(x)/ddot(x)",
     "vec(ABC)", "vec(AB)^2", "vec(AB)_1", "x_vec(AB)", "1/vec(AB)", "vec(AB)/vec(CD)", "sqrt(vec(PQ))",
-    "vec(ab)+vec(bc)", "hat(vec(AB))", "vec(AB", "vec(" + "A" * 25 + ")",
+    "vec(ab)+vec(bc)", "hat(vec(AB))", "vec(AB", "vec(" + "A" * 25 + ")", "vec(" + "A" * 26 + ")",    # 30, 31
+    "(-b+-sqrt(b^2-4ac" + "x" * 6 + "))/(2a)", "(-b+-sqrt(b^2-4ac" + "x" * 7 + "))/(2a)",            # 30, 31
+    "sqrt(" + "x" * 24 + ")", "sqrt(" + "x" * 25 + ")",                                             # 30, 31
 ]

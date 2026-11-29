@@ -644,11 +644,12 @@ def build_gsub(lookups, top=None, feature="calt", scripts=("DFLT", "latn"), sets
     then have to sit within 16-bit offsets of the lookup list: Fontlex Math's
     19 (28 KB), Relaxed Math's 51 (40 KB, keyed: math/mathfont.py's
     keyed_rtl) and Markdown's 59 (39 KB, on companion marks: passes.py's
-    rtl_keyed) do. HarfBuzz's packer keeps them
-    out only while 8 bytes per Extension subtable plus the unwrapped
-    subtables come to under 64 KB, and saving silently puts lookups that
-    don't fit back inside Extension ones (check with reverse_chaining()
-    after saving)."""
+    rtl_keyed) do. HarfBuzz's packer keeps them out only while 8 bytes per
+    Extension subtable plus the unwrapped subtables come to under 64 KB,
+    and the same with every lookup's own table added and the unwrapped
+    subtables' coverages left out (so few lookups help: math/mathfont.py's
+    Font.unused), and saving silently puts lookups that don't fit back
+    inside Extension ones (check with reverse_chaining() after saving)."""
     gsub = newTable("GSUB")
     t = gsub.table = ot.GSUB()
     t.Version = 0x00010000

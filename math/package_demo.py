@@ -72,7 +72,7 @@ Limits
 ------
 - Not LaTeX, and not a general math engine: only the constructs above.
 - Constructs nest 3 deep, with at most 2 fractions inside one another and at
-  most 24 characters in a construct that isn't inside another.
+  most 30 characters in a construct that isn't inside another.
 - A space inside a construct leaves it as its characters: (a+b)/2 is
   typeset, (a + b)/2 isn't.
 - Chrome, Firefox and native Windows apps shape Greek and Latin letters as

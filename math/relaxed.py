@@ -56,10 +56,12 @@ OPERATORS = set("+-=<>*·×÷±≤≥≠→⇒")
 EDGES = OPERATORS | set(".,;:!?[]{}()~\"'`")    # what may touch a fraction
 ACCENTS = tuple(L.ACCENTS)
 COMMANDS = ("sqrt",) + ACCENTS
-# Characters in a construct outside all others: fewer than LaTeX's, which
-# spends more of them on the same formula. 30 would cost 6,000 glyphs and
-# push some reverse chaining lookups into extension ones (mathfont.main).
-MAX_CHARS = 24
+# Characters in a construct outside all others, as in LaTeX (layout.py),
+# though the notation spends fewer on the same formula. 30 cost 6,100
+# glyphs more than 24, and left room for the reverse chaining lookups
+# outside Extension ones (mathfont.main) only once the font stopped
+# reusing the glyphs most of its nested lookups map (mathfont.Font.unused).
+MAX_CHARS = 30
 
 
 def lex(line):

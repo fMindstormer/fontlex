@@ -303,7 +303,7 @@ anyway.
 
 | Lines | Count | HarfBuzz 14.6.0 | Core Text (macOS 27) |
 |---|---:|---:|---:|
-| Edge cases (`samples.RELAXED_EDGES`: incomplete input, prose) | 87 | 100% | 100% |
+| Edge cases (`samples.RELAXED_EDGES`: incomplete input, prose, the limits) | 92 | 100% | 100% |
 | Random formulas and words, some mistyped | 20,000 | 100% | 100% |
 
 The passes, run in Python, match `relaxed.py` on 100,000 more random lines.
@@ -330,24 +330,37 @@ By screenshot, as for Fontlex Math:
   `verify.py` line is right. Firefox 158 wasn't rechecked; CI checks
   Firefox 160.
 
-The font has 47,046 glyphs (61,886 before its drawn marks and two-step
-passes reused glyph ids, and 50,400 before its accents were marks of
-their own, as Fontlex Math's are), 2,217 substitution lookups (1,650 of
-them nested, in 3,258 subtables) and 345 positioning lookups. It is
-11.1 MB as TrueType and 1.56 MB as WOFF2. Its right-to-left passes run on the few kinds
-of value each tells apart (`keyed_rtl` in `mathfont.py`), so their reverse
+The font has 53,187 glyphs, 1,411 substitution lookups (844 of them
+nested, in 2,585 subtables) and 409 positioning lookups. It is 13.4 MB as
+TrueType and 1.76 MB as WOFF2. With constructs of 24 characters it had
+47,046 glyphs (61,886 before its drawn marks and two-step passes reused
+glyph ids, and 50,400 before its accents were marks of their own, as
+Fontlex Math's are), 2,217 substitution lookups and 345 positioning ones,
+11.1 MB and 1.56 MB. Its right-to-left passes run on the few kinds of
+value each tells apart (`keyed_rtl` in `mathfont.py`), so their reverse
 chaining lookups come to 40 KB, not 386 KB, and stay out of extension
-lookups, which DirectWrite ignores them inside. Shaping takes 0.35 ms per character in
-HarfBuzz, 2% more than before its accents were marks of their own.
+lookups, which DirectWrite ignores them inside. They fit only beside few
+other lookups and subtables: HarfBuzz's packer counts 8 bytes for each
+subtable inside an extension lookup, and each lookup's own table, and
+keeps lookups out of them only while that and theirs come to under
+64 KB. At 24 characters that left under 2 KB. At 30 it put 7 of the 51
+into extension lookups, as the nested ones had grown to 2,034 of 2,601:
+the glyph freed last is the first a new value takes, so one glyph was
+reused in nearly every pass, mapped in every nested lookup, each time to
+another glyph, and each new mapping of it took a new lookup. A freed
+glyph that is in 550 nested lookups already now goes unused
+(`Font.unused`), which leaves 844, as many as B's blank is mapped in
+(every pass deriving B maps it to that pass's values), and 5 KB to
+spare. Shaping takes 0.42 ms per character in HarfBuzz, 13% more than with
+constructs of 24 characters.
 
 ### Its limits
 
-- Fontlex Math's limits, and its caret and selection behavior, but at
-  most 24 characters in a construct that isn't inside another, not 30.
-  The notation says the same in fewer (the quadratic formula's
-  `(-b+-sqrt(b^2-4ac))/(2a)` is 24), and 30 would take 6,000 more glyphs
-  and push 4 reverse chaining lookups into extension ones, where
-  DirectWrite ignores them.
+- Fontlex Math's limits, and its caret and selection behavior: at most
+  30 characters in a construct that isn't inside another. The notation
+  says the same in fewer (the quadratic formula's
+  `(-b+-sqrt(b^2-4ac))/(2a)` is 24), so it had 24 until its reverse
+  chaining lookups fit outside extension ones at 30 (above).
 - A space inside a construct leaves it as its characters: `(a + b)/2`
   stays text, `(a+b)/2` doesn't.
 - `a/b` on its own stays text (as `w/o` does); `(a)/(b)` or `x = a/b`
