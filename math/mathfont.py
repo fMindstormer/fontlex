@@ -54,13 +54,20 @@ ACCENT_SHAPES = {"h": (0x2C6, 1), "b": (0xAF, 1), "v": (0x2192, 0.5), "d": (0x2D
                  "t": (0x2DC, 1)}
 FILTER = 0x0010
 SKELETON = mp.SKELETON
-# The relaxed notation's font doesn't reuse a freed glyph that is in this
-# many pool lookups (Font.unused): fewer than the 844 that B's blank is in
-# (every Derive onto B maps it to that pass's values), so that no reused
-# glyph makes the pool larger. At 30 characters, 500 to 600 give 844 pool
-# lookups and 700 gives 1,344; 300 gives 847, but leaves so many glyphs
-# unused that the font needs 1,000 more, and its WOFF2 is 5% larger.
-POOL_CAP = 550
+# Fontlex Math doesn't reuse a freed glyph that is in this many pool lookups
+# (Font.unused). 700 to 1,000 give 1,344 pool lookups, not 2,000, and leave
+# its reverse chaining lookups 11 KB to spare, not 1 KB (fontbuild.build_gsub).
+# 400 to 600 give 835 to 894, but its WOFF2 and shaping move by a few percent
+# from one cap to the next (which glyph a value gets changes the rules),
+# and 700 is the cap of these where neither grows: WOFF2 0.4% smaller,
+# shaping 2% faster (500: 1% smaller, 3% slower; 550: 3% larger and slower).
+POOL_CAP = 700
+# The relaxed notation's: fewer than the 844 that B's blank is in (every
+# Derive onto B maps it to that pass's values), so that no reused glyph makes
+# the pool larger. At 30 characters, 500 to 600 give 844 pool lookups and 700
+# gives 1,344; 300 gives 847, but leaves so many glyphs unused that the font
+# needs 1,000 more, and its WOFF2 is 5% larger.
+RELAXED_POOL_CAP = 550
 
 
 class Font:
@@ -154,7 +161,8 @@ class Font:
         only one. With no cap, it was in every pool lookup, and each new
         mapping of it took a new one: Relaxed Math at 30 characters had
         2,034 pool lookups of 2,601, too many for its reverse chaining
-        lookups to stay out of Extension ones (fontbuild.build_gsub)."""
+        lookups to stay out of Extension ones (fontbuild.build_gsub), and
+        Fontlex Math 2,000 of 2,413, 1 KB from that."""
         k = len(self.free) - 1
         if self.pool_cap is not None:
             while k >= 0 and len(self.pool_of.get(self.free[k], ())) >= self.pool_cap:
@@ -1438,11 +1446,12 @@ def build_font(font, verbose=False, relaxed=False):
     font.recycling = True
     if relaxed:
         font.keyed = True
-        font.pool_cap = POOL_CAP
+        font.pool_cap = RELAXED_POOL_CAP
         relaxed_commands(font)
         J, SP = relaxed_initial(font)
         prog = front.front() + P.program(relaxed=True)
     else:
+        font.pool_cap = POOL_CAP
         commands(font)
         J, SP = initial(font)
         prog = P.program()

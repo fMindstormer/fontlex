@@ -84,9 +84,9 @@ by that width. Results on its 439 lines:
 Typing a formula into a text box key by key ends with the same pixels as
 setting the text at once, in all of these browsers (WebKit: Playwright's).
 
-The font has 39,335 glyphs, 2,413 substitution lookups (2,000 of them
-nested lookups shared by every pass, in 3,728 subtables) and 417
-positioning lookups. It is 11.0 MB as TrueType and 1.29 MB as WOFF2. Most
+The font has 39,359 glyphs, 1,757 substitution lookups (1,344 of them
+nested lookups shared by every pass, in 3,057 subtables) and 417
+positioning lookups. It is 10.7 MB as TrueType and 1.28 MB as WOFF2. Most
 glyphs hold a value on a track for a while, and a glyph id goes on to
 another use once no token can hold its value (`Font.recycle`): a later
 value, a two-step pass's go-between (below), or, at the end, a glyph
@@ -99,7 +99,12 @@ character, size and accent, 5,070 of them. As 30 marks of their own,
 placed by positioning, they leave the font 6,428 glyphs smaller (it had
 45,763), its WOFF2 4% smaller and its shaping 3% faster. Shaping takes
 about 0.23 ms per character in HarfBuzz (9 ms for a 40-character line), a
-third more than with 24.
+third more than with 24. A freed glyph already in 700 nested lookups isn't
+reused (`Font.unused`): the glyph freed last is the first reused, so one
+glyph was in all 2,000 of them, and the reverse chaining lookups had 1 KB
+to spare before they would go inside extension lookups, which DirectWrite
+ignores them inside (see the relaxed notation below). Now they have 11 KB,
+and the font is 0.4% smaller as WOFF2 and shapes 2% faster.
 
 ## How it works
 
