@@ -63,7 +63,7 @@ font and, in the same place, as the font's outlines placed where HarfBuzz
 places them. Two screenshots, one with each, are compared pixel by pixel
 with 2 px of tolerance at 100 px per em, where the layout's smallest step
 (30 units) is 3 px. `browsers.py` also checks that the browser lays each
-line out as wide as HarfBuzz's advances: the caret and whatever follows go
+line out as wide as HarfBuzz's advances: whatever follows on the line goes
 by that width. Results on its 439 lines:
 
 - **Chromium 139 and Firefox 160, on Linux and on Windows** (CI's Browsers
@@ -215,11 +215,12 @@ Browsers workflow runs it in Chromium and Firefox on Linux and Windows:
 - WebKit draws a line shaped whole, but measures it in pieces, split where
   it could break the line, as between `}` and `{`. Each piece shaped alone
   is another formula, so the line is laid out at another width than it is
-  drawn: `\frac{a}{b}` as 9 characters wide. The caret and whatever
-  follows go by that width, and ink past it can go unpainted. Set
-  `word-break: keep-all`, as the demo pages and the demo zip's stylesheet
-  do, and WebKit measures whole words. A space still splits a line, so
-  where the font reads across one, as in `\frac{a }{b}`, the width is off.
+  drawn: `\frac{a}{b}` as 9 characters wide. Whatever follows on the line
+  goes by that width, and ink past it can go unpainted. The caret doesn't:
+  WebKit draws it where the text ends. Set `word-break: keep-all`, as the
+  demo pages and the demo zip's stylesheet do, and WebKit measures whole
+  words. A space still splits a line, so where the font reads across one,
+  as in `\frac{a }{b}`, the width is off.
 - Native Windows apps shape text with DirectWrite, which ignores reverse
   chaining lookups inside extension lookups. The font's right-to-left
   passes are reverse chaining lookups, kept out of extension lookups, and

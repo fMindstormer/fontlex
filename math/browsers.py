@@ -11,8 +11,8 @@ browsers.mjs screenshots each page showing one, then the other, and types
 lines into the demo page key by key and sets the same lines at once.
 `compare` then finds, for each line, pixels that differ by more than 2 px (at
 100 px per em; the layout's smallest step is 3 px), whether the browser laid
-the line out as wide as HarfBuzz's advances (the caret and whatever follows
-go by that width), and whether typing ended where setting the text did. It
+the line out as wide as HarfBuzz's advances (whatever follows on the line
+goes by that width), and whether typing ended where setting the text did. It
 exits with status 1 on a difference, apart from lines that mix Greek and
 Latin letters: Chrome and Firefox shape those in separate runs, so a
 construct across them stays as its characters (a known limit).
