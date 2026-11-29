@@ -327,10 +327,12 @@ By screenshot, as for Fontlex Math:
   32,768 apart in a coverage cache, fixed in 14.6.0, and 0.5.0's font drew
   32 and 36 more lines wrong there (1,565 of 5,087 `verify.py` lines in
   Chrome 158's HarfBuzz). The glyphs are now ordered around it
-  ([theory/README.md](../theory/README.md)): Chrome 158 draws 367 of 393 as
-  Chromium 139 does, and one more 1 pixel apart; in its HarfBuzz, every
-  `verify.py` line is right. Firefox 158 wasn't rechecked; CI checks
-  Firefox 160.
+  ([theory/README.md](../theory/README.md)): Chrome 158 draws 367 of 393
+  the same, one more 1 pixel apart and 25 mixing Greek and Latin, as
+  Chromium 139 (with constructs of 24 characters, 361 of 388, and 26
+  mixing them). No two of the font's glyph ids 32,768 apart can be mixed
+  up there; in Chrome 158's HarfBuzz, every `verify.py` line of 0.5.1's
+  font was right. Firefox 158 wasn't rechecked; CI checks Firefox 160.
 
 The font has 53,187 glyphs, 1,411 substitution lookups (844 of them
 nested, in 2,585 subtables) and 409 positioning lookups. It is 13.4 MB as
