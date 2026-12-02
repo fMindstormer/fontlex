@@ -40,7 +40,8 @@ PER_PAGE = 25
 R = 2                               # px of tolerance
 
 TYPED = {
-    False: ["x=\\frac{a+b}{c}", "\\sqrt{x^2+1}", "e^{i\\pi}+1=0", "\\frac{1}{1+\\frac{1}{x}}"],
+    False: ["x=\\frac{a+b}{c}", "\\sqrt{x^2+1}", "e^{i\\pi}+1=0", "\\frac{1}{1+\\frac{1}{x}}",
+            "\\left(\\frac{1}{2}\\right)^n\\le\\sin\\,x"],
     True: ["(a+b)/(c+d)", "x^2", "sqrt(x^2+1)", "x=(-b+-sqrt(b^2-4ac))/(2a)", "1/(1+1/x)"],
 }
 
