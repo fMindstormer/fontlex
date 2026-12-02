@@ -126,6 +126,17 @@ states:
   tpl_esc: {token: string, default: tpl}
   tpl_end: {token: string, like: after}
 
+# Brackets: stylistic set 1 colors each pair by how deeply it nests on the
+# line, cycling the `depth` colors; stylistic set 2 marks brackets with no
+# partner on the line. They count only in states without a token, so not in
+# strings, regexes or comments. `rounds` rounds of pairing reach pairs nested
+# that deep; deeper ones read as unmatched.
+brackets:
+  pairs: ["()", "[]", "{}"]
+  depth: [bracket1, bracket2, bracket3]
+  unmatched: unmatched
+  rounds: 16
+
 words:
   state: ident
   sets:
@@ -148,6 +159,10 @@ themes:
     number: "#F78C6C"
     comment: "#7A8296"
     regex: "#89DDFF"
+    bracket1: "#FFD700"
+    bracket2: "#DA70D6"
+    bracket3: "#179FFF"
+    unmatched: "#FF1212"
   light:
     keyword: "#8E3FB8"
     constant: "#B5521B"
@@ -156,6 +171,10 @@ themes:
     number: "#B5521B"
     comment: "#7C8290"
     regex: "#0B7A8F"
+    bracket1: "#0431FA"
+    bracket2: "#319331"
+    bracket3: "#7B3814"
+    unmatched: "#E51400"
 
 
 # Lines with the token expected for each character ('.' = uncolored),

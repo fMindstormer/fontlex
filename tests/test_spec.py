@@ -12,7 +12,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from fontlex import Model, SpecError, _expand_class, compile_font, load_spec, syllable_breaks  # noqa: E402
+from fontlex import (UNMATCHED, Model, SpecError, _expand_class, compile_font, load_spec,  # noqa: E402
+                     syllable_breaks)
 from fontTools.ttLib import TTFont  # noqa: E402
 
 BASE = ROOT / "fonts" / "JetBrainsMono-Regular.ttf"
@@ -344,6 +345,93 @@ class Compiler(unittest.TestCase):
         buf = io.BytesIO()
         res.font.save(buf)
         results = verify(spec, buf.getvalue(), BASE, n=300, log=lambda *a: None)
+        for label, (passed, total) in results.items():
+            self.assertEqual(passed, total, label)
+
+
+
+BRACKETS = {**MINIMAL, "brackets": {"pairs": ["()", "[]"], "depth": ["b1", "b2"], "unmatched": "bad",
+                                    "rounds": 3}}
+BRACKETS["themes"] = {"light": {**MINIMAL["themes"]["light"], "b1": "#0431FA", "b2": "#319331", "bad": "#E51400"}}
+
+
+def stack_brackets(text, pairs, colors):
+    """Brackets the slow way, with a stack: a closer pairs with the opener
+    on top if it's of its kind; otherwise it's unmatched, and so is every
+    opener on the stack, since nothing can pair across it."""
+    openers, closers = "".join(p[0] for p in pairs), "".join(p[1] for p in pairs)
+    out, stack, paired = [None] * len(text), [], []
+    for i, ch in enumerate(text):
+        if ch in openers:
+            stack.append(i)
+        elif ch in closers:
+            if stack and openers.index(text[stack[-1]]) == closers.index(ch):
+                paired.append((stack.pop(), i))
+            else:
+                for j in stack + [i]:
+                    out[j] = UNMATCHED
+                stack = []
+    for j in stack:
+        out[j] = UNMATCHED
+    for o, c in paired:
+        depth = sum(1 for a, b in paired if a < o and c < b)
+        out[o] = out[c] = depth % colors
+    return out
+
+
+class Brackets(unittest.TestCase):
+    def test_errors(self):
+        for brackets, fragment in [
+            ({"pairs": ["()"], "depth": []}, "brackets.depth"),
+            ({"pairs": ["("], "depth": ["b1"]}, "brackets.pairs"),
+            ({"pairs": ["()", "(]"], "depth": ["b1"]}, "two pairs"),
+            ({"pairs": ["()"], "depth": ["b1"], "rounds": 0}, "brackets.rounds"),
+            ({"pairs": ["()"], "depth": ["b1"], "states": ["nowhere"]}, "brackets.states"),
+            ({"pairs": ["()"], "depth": ["b1"], "colour": "x"}, "unknown key"),
+        ]:
+            with self.subTest(fragment), self.assertRaises(SpecError) as cm:
+                load({**MINIMAL, "brackets": brackets})
+            self.assertIn(fragment, str(cm.exception))
+
+    def test_counted_states(self):
+        spec = load(BRACKETS)
+        self.assertEqual(sorted(spec.bracket_states), ["code", "ident"])     # the states with no token
+        m = Model(spec, CMAP)
+        self.assertEqual(m.brackets('(a)"(b)"[c]'), [0, None, 0] + [None] * 5 + [0, None, 0])
+
+    def test_kinds_and_unmatched(self):
+        m = Model(load(BRACKETS), CMAP)
+        x = UNMATCHED
+        for text, want in [("([])", [0, 1, 1, 0]), ("([)]", [x] * 4), (")(", [x, x]), ("(()", [x, 0, 0]),
+                           ("())", [0, 0, x]), ("[(])", [x] * 4), ("(a](b)", [x, None, x, 0, None, 0]),
+                           ("((([x])))", [x, 0, 1, 0, None, 0, 1, 0, x])]:   # 4 deep: past 3 rounds
+            self.assertEqual(m.brackets(text), want, text)
+
+    def test_matches_a_stack_within_the_rounds(self):
+        import random
+        rng = random.Random(5)
+        spec = load(BRACKETS)
+        spec.brackets.rounds = 40
+        m = Model(spec, CMAP)
+        for _ in range(3000):
+            text = "".join(rng.choice("()[]a") for _ in range(rng.randint(0, 30)))
+            self.assertEqual(m.brackets(text), stack_brackets(text, spec.brackets.pairs, 2), text)
+
+    def test_split_at_fallback(self):
+        m = Model(load(BRACKETS), CMAP)
+        self.assertEqual(m.brackets("(中)"), [0, None, 0])
+        self.assertEqual(m.brackets("(中)", split=True), [UNMATCHED, None, UNMATCHED])
+
+    def test_compile_and_verify(self):
+        from test_fontlex import verify
+        import io
+        spec = load(BRACKETS)
+        res = compile_font(spec, BASE, unicodes=list(range(0x20, 0x7F)))
+        self.assertEqual(res.stats["bracket_lookups"], 1 + 2 + 3 + 4)    # nested; rounds; enter, depth, red, last
+        buf = io.BytesIO()
+        res.font.save(buf)
+        results = verify(spec, buf.getvalue(), BASE, n=300, log=lambda *a: None)
+        self.assertIn("harfbuzz: brackets, nested lines", results)
         for label, (passed, total) in results.items():
             self.assertEqual(passed, total, label)
 

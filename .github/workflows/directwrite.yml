@@ -30,6 +30,8 @@ jobs:
       - name: A few lines, side by side with HarfBuzz
         run: |
           python engines/compare.py build/Fontlex-Python.ttf directwrite "def f(x): return 1"
+          python engines/compare.py build/Fontlex-Python.ttf directwrite --features ss01,ss02 "f(g(x), [1]) ([)] )("
+          python engines/compare.py build/Fontlex-JavaScript.ttf directwrite --features ss01 "if (a[0]) { f(x) }"
           python engines/compare.py build/Fontlex-English.ttf directwrite "the nation"
           python engines/compare.py build/Fontlex-Math.ttf directwrite "x^2" "\\frac{a}{b}"
           python engines/compare.py build/Fontlex-RelaxedMath.ttf directwrite "a+b/c"

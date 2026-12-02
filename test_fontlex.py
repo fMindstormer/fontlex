@@ -36,8 +36,9 @@ import uharfbuzz as hb
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables
 
-from fontlex import (DROPPED_TABLES, RULER_PREFIX, RULER_SUFFIX, START_SUFFIX, SUFFIX, SYLLABLE_INFIX,
-                     WORD_SUFFIX, Model, _unify_gpos_scripts, load_spec, subset_font)
+from fontlex import (BRACKET_SETS, BRACKET_SUFFIX, DROPPED_TABLES, RULER_PREFIX, RULER_SUFFIX, START_SUFFIX,
+                     SUFFIX, SYLLABLE_INFIX, UNMATCHED, WORD_SUFFIX, Model, _unify_gpos_scripts, load_spec,
+                     subset_font)
 
 HAND_CASES = [
     'def f(x): return x + 1',
@@ -73,8 +74,16 @@ MARKS = ["́", "̣", "̈", "̱"]
 
 
 def unruled(name: str) -> str:
-    """The glyph a space past the ruler stands for."""
+    """The glyph a space past the ruler, or a bracket drawn in a bracket
+    color, stands for."""
+    name = name.split(BRACKET_SUFFIX)[0]
     return name[:-len(RULER_SUFFIX)] if name.endswith(RULER_SUFFIX) else name
+
+
+def bracket_of(name: str) -> str | None:
+    """How the bracket passes drew a glyph: a depth color ("1", "2", ...),
+    UNMATCHED, or None (as the lexer did)."""
+    return name.split(BRACKET_SUFFIX)[1] if BRACKET_SUFFIX in name else None
 
 
 def lexed(glyphs, order):
@@ -135,6 +144,8 @@ class HarfBuzz:
     name = "harfbuzz"
     improvises_marks = False
     falls_back_clusters = False
+    # Characters the font lacks are drawn as .notdef in the same run.
+    splits_at_fallback = False
 
     def __init__(self, data: bytes, variations: dict[str, float] | None = None, features=()):
         self.font = hb.Font(hb.Face(hb.Blob(data)))
@@ -163,6 +174,8 @@ class CoreText:
     # A character followed by a mark the font lacks is drawn, with the mark,
     # from a fallback font.
     falls_back_clusters = True
+    # A character drawn from a fallback font is a run of its own.
+    splits_at_fallback = True
 
     def __init__(self, data: bytes, variations: dict[str, float] | None = None, features=()):
         try:
@@ -217,6 +230,7 @@ class DirectWrite:
     name = "directwrite"
     improvises_marks = False
     falls_back_clusters = False
+    splits_at_fallback = False
     TIMEOUT = 60             # seconds for one text
 
     def __init__(self, data: bytes, variations: dict[str, float] | None = None, features=(), only=False,
@@ -287,14 +301,15 @@ def _empty_gsub(like):
 
 
 def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, seed=1,
-           log=print, unify_scripts=False) -> dict[str, tuple[int, int]]:
+           log=print, unify_scripts=False, corpus=()) -> dict[str, tuple[int, int]]:
     """Run every check on a compiled font. Returns {label: (passed, total)}.
 
     `base` is the path of the base font; without it, positioning isn't checked.
     Pass `unify_scripts` if the font was compiled with it, so the base font
     gets the same GPOS changes before positions are compared. A font compiled
     with --unicodes is detected from its cmap, and the base font is subset to
-    match.
+    match. `corpus` lists lines of real code; if the spec has brackets, they
+    are checked with its stylistic sets on.
     """
     tt = TTFont(io.BytesIO(font_data))
     order = tt.getGlyphOrder()
@@ -436,6 +451,8 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
     for _, chars in spec.classes:      # hit every class of whatever spec this is
         if chars and not any(c in alphabet for c in chars):
             alphabet.append(chars[0])
+    if spec.brackets:
+        alphabet += [c for c in spec.brackets.openers + spec.brackets.closers if c not in alphabet]
     words = [w for _, ws in spec.word_sets for w in ws]
     if spec.syllables:
         # Pseudo-words glued from the patterns' own letters, in either case,
@@ -478,6 +495,9 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
     layers = tt["COLR"].ColorLayers if "COLR" in tt else {}
 
     def token_of(name):
+        bk = bracket_of(name)
+        if bk is not None:
+            return spec.brackets.unmatched if bk == UNMATCHED else spec.brackets.depth[int(bk) - 1]
         if WORD_SUFFIX in name:
             return name.split(WORD_SUFFIX)[1]
         if SUFFIX in name:
@@ -541,10 +561,97 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
         ruled += ["x" * k for k in range(spec.ruler - 2, spec.ruler + 3)]
         ruled += [" " * spec.ruler + "x", "\u00a0" * (spec.ruler + 1)]
 
+    # Real code, but not lines with characters the font lacks: there the
+    # reference lexer starts over, as browsers do where a fallback font
+    # takes over, while HarfBuzz alone draws a missing space as a space and
+    # skips a missing variation selector. Nor lines with invisible format
+    # characters (U+FEFF), which Core Text leaves out of the glyphs.
+    code = [t for t in corpus if all(ord(c) in model.cmap and unicodedata.category(c) != "Cf" for c in t)]
+    if len(code) < len(corpus):
+        log(f"real code: skipped {len(corpus) - len(code)} of {len(corpus)} lines with characters "
+            "the font lacks or invisible format characters")
+
+    # Brackets: lines of nested pairs, with names, strings and comments
+    # between them, nested up to a few levels past the font's rounds; some
+    # with a bracket dropped, added or swapped for another kind. At most
+    # 2,000 characters: Core Text applies no GSUB to a line past 10,240.
+    bk = spec.brackets
+    if bk:
+        sets = {"depth": BRACKET_SETS["depth"][0], "unmatched": BRACKET_SETS["unmatched"][0]}
+        filler = [w for w in words if len(w) < 8] + ['"(]"', "'{'", "x", "1", ", ", " ", "a.b", "->", "é"]
+        # Whatever starts a comment in this spec, to put brackets in one.
+        comments = [c for c in ("#", "//", "/*") if spec.token(model.lex(c + "(")[-1][0] or spec.start) == "comment"]
+        brackets = bk.openers + bk.closers
+
+        def nested(depth):
+            if depth == 0 or rng.random() < 0.25:
+                return "".join(rng.choice(filler) for _ in range(rng.randint(0, 2)))
+            o = rng.randrange(len(bk.pairs))
+            inner = [nested(depth - 1) for _ in range(rng.choice([1, 1, 2, 3]))]
+            return bk.openers[o] + rng.choice([", ", " "]).join(inner) + bk.closers[o]
+
+        def bracket_line():
+            text = None
+            while text is None or len(text) > 2000:
+                text = "".join(rng.choice(filler) + nested(rng.randint(1, bk.rounds + 3))
+                               for _ in range(rng.randint(1, 3)))
+            for _ in range(rng.choice([0, 0, 1, 2])):
+                i = rng.randrange(len(text) + 1)
+                op = rng.choice(["drop", "add", "swap"])
+                if op == "add" or not any(c in brackets for c in text):
+                    text = text[:i] + rng.choice(brackets) + text[i:]
+                    continue
+                spots = [j for j, c in enumerate(text) if c in brackets]
+                j = rng.choice(spots)
+                text = text[:j] + ("" if op == "drop" else rng.choice(brackets)) + text[j + 1:]
+            if comments and rng.random() < 0.1:
+                text += " " + rng.choice(comments) + nested(2)
+            return text
+        bracketed = [bracket_line() for _ in range(max(n // 4, 200))]
+        # And by hand: around the rounds' limit, and pairs that cross or don't close.
+        special = ["(" * d + "x" + ")" * d for d in range(bk.rounds - 1, bk.rounds + 2)]
+        special += ["([)]", ")(", "(]", "{[()()]}", "f(a]b)", "(" * 3, ")" * 3, "x = [", "])", "a(b)c[d]e{f}g"]
+
+    def check_brackets(shaper, text, on):
+        """Each bracket in its depth color or marked unmatched, as the sets in
+        `on` say, or as the lexer drew it."""
+        glyphs = lexed(shaper.shape(text)[0], order)
+        missing = cluster_fallback(text) if shaper.falls_back_clusters else frozenset()
+        expect = model.brackets(text, missing, split=shaper.splits_at_fallback)
+        if len(glyphs) != len(text):
+            return f"glyph count {len(glyphs)} != {len(text)}"
+        for i, (gid, cluster, _, _) in enumerate(glyphs):
+            got = bracket_of(order[gid]) if gid is not None else None
+            e = expect[i]
+            want = (UNMATCHED if e == UNMATCHED and "unmatched" in on
+                    else str(e + 1) if isinstance(e, int) and "depth" in on else None)
+            if got != want:
+                return f"char {i} {text[i]!r}: drawn as {got}, model says {want} (bracket {e})"
+        return None
+
     for sname in shapers:
         shaper = SHAPERS[sname](font_data)
         if spec.ruler:
             run(f"{sname}: ruler at column {spec.ruler}", ruled, lambda t: check_ruler(shaper, t))
+        if bk:
+            both = SHAPERS[sname](font_data, features=tuple(sets.values()))
+            on = tuple(sets)
+
+            def check_both(t):
+                return check_brackets(both, t, on) or check(both, t)
+            run(f"{sname}: brackets, hand-written cases", hand + special, check_both)
+            run(f"{sname}: brackets, nested lines", bracketed, check_both)
+            run(f"{sname}: brackets, random cases", fuzz + transitions, check_both)
+            if code:
+                run(f"{sname}: brackets, real code", code, check_both)
+            sample = hand + special + bracketed[:max(n // 20, 50)] + fuzz[:max(n // 20, 50)]
+            for which in ((), ("depth",), ("unmatched",)):
+                sh = SHAPERS[sname](font_data, features=tuple(sets[w] for w in which)) if which else shaper
+                run(f"{sname}: brackets, sets on: {', '.join(sets[w] for w in which) or 'none'}", sample,
+                    lambda t, sh=sh, which=which: check_brackets(sh, t, which))
+            if spec.ruler:
+                run(f"{sname}: ruler at column {spec.ruler}, bracket sets on", ruled,
+                    lambda t: check_ruler(both, t))
         run(f"{sname}: hand-written cases", hand, lambda t: check(shaper, t))
         run(f"{sname}: random cases", fuzz, lambda t: check(shaper, t))
         run(f"{sname}: transition cases", transitions, lambda t: check(shaper, t))
@@ -560,6 +667,9 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
             if skipped_fallback:
                 log(f"{sname}: skipped {skipped_fallback} strings that fall back differently "
                     "around marks the font lacks")
+            if bk:
+                pos = lambda t: check_positions(both, ref_shaper, t)  # noqa: E731
+                run(f"{sname}: positioning, bracket sets on", hand + special + bracketed + marked[:n // 4], pos)
             # Variable fonts: variants must vary like their base glyphs too.
             if "fvar" in tt:
                 sample = (fuzz + marked)[::8]
@@ -583,11 +693,14 @@ def main():
                     help="the font was compiled with --unify-scripts")
     ap.add_argument("--n", type=int, default=20000)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--corpus", nargs="+", default=[], metavar="FILE",
+                    help="files of real code, checked line by line with the bracket sets on")
     args = ap.parse_args()
 
+    corpus = [line for f in args.corpus for line in Path(f).read_text(encoding="utf-8").splitlines() if line.strip()]
     results = verify(load_spec(args.spec), open(args.font, "rb").read(), args.base,
                      args.shaper or ["harfbuzz"], args.n, args.seed,
-                     unify_scripts=args.unify_scripts)
+                     unify_scripts=args.unify_scripts, corpus=corpus)
     return 0 if all(passed == total for passed, total in results.values()) else 1
 
 

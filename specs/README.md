@@ -36,6 +36,15 @@ here are commented examples. A spec has:
   on, in the themes' `ruler` color. The Python spec's 79 is PEP 8's limit, so
   the 80th character and the ones after it get a bar. Combining marks don't
   count as columns.
+- `brackets` (optional): bracket `pairs` (`["()", "[]", "{}"]`), paired up
+  within the line. Stylistic set 1 (`ss01`, "Bracket pair colors") draws
+  each pair in the `depth` tokens' colors in turn, by how many pairs are
+  around it; stylistic set 2 (`ss02`, "Unmatched brackets") draws a bracket
+  with no partner on the line in the `unmatched` token's color. Both are off
+  unless an app or CSS turns them on (`font-feature-settings: "ss01"`).
+  Brackets count only in states without a token (or in `states`, if given),
+  so not in strings or comments. Pairs nested deeper than `rounds` (16) on
+  one line read as unmatched.
 - `examples` (optional): lines with the token expected for each character,
   written as a code string under a `legend`. The tests check the spec's lexer
   against them, which catches spec bugs that font-versus-spec checks can't.
@@ -70,7 +79,7 @@ and escapes inside regexes.
    lookup); the German font has 32,000 of them and compiles in 3 seconds.
 5. **Color.** COLR v0 paints each colored variant with the original outline in
    a palette color. Uncolored glyphs follow the CSS text color.
-6. **Ruler** (optional). After everything else, a multiple substitution puts
+6. **Ruler** (optional). After the lexer and words, a multiple substitution puts
    an empty mark, a *slot*, after every glyph that isn't a mark. Two
    left-to-right passes that see only the slots count columns on them: units
    mod 10, then tens. Slots past the column become a bar under their
@@ -80,7 +89,26 @@ and escapes inside regexes.
    counter to 79 would take 81 states, and on variants of every character it
    would take more glyphs than a font can have. The two counters take 19
    states and 199 glyphs.
-7. **Positioning and metrics.** The base font's GPOS, GDEF and legacy `kern`
+7. **Brackets** (optional), the last passes, in the stylistic sets. A
+   substitution turns each bracket the lexer drew in a counting state into
+   a temporary mark, and the next passes see only those: they skip base
+   glyphs, and other marks through a mark filtering set. Each of `rounds`
+   identical lookups pairs every opener with the closer of its kind right
+   after it in that view. Paired brackets leave the view, so round *k*
+   pairs the brackets with *k* − 1 levels of pairs inside: the peeling of
+   [theory/README.md](../theory/README.md#counting-a-font-cant-count-but-it-can-count-to-4000).
+   What is left after the rounds has no partner on the line, openers and
+   closers alike, so finding an opener that never closes takes no
+   right-to-left pass. Kinds cost nothing: `(` next to `]` doesn't pair, so
+   all four brackets of `([)]` are unmatched. Then one left-to-right pass
+   over the paired brackets, which nest properly, counts their depth
+   modulo the number of colors: each bracket's glyph records the count
+   after it, which is all the next one reads. `ss01` runs that pass, `ss02`
+   one that marks what's left over, and a last substitution draws them all
+   as base glyphs again. Each bracket takes 2 + 2 × colors + 1 glyphs, 54 in
+   all for three pairs and three colors, whatever the depth: depth costs
+   lookups, one per round, not glyphs.
+8. **Positioning and metrics.** The base font's GPOS, GDEF and legacy `kern`
    table are kept, and every variant is added wherever its original glyph
    appears, so kerning and mark anchors still apply to lexed glyphs. Other
    per-glyph tables (`hdmx`, `LTSH`, `vmtx`, `VORG`, and `gvar`/`HVAR`/`VVAR`
@@ -100,6 +128,56 @@ is the same for every script and shapers fall back to `DFLT`.
 The compiler also writes `<name>.fea`, the generated feature file, if you
 want to read the rules, and `<name>.glyphmap.json`, each variant glyph's base
 glyph, state, and word set or syllable color.
+
+### Brackets: the choices, measured
+
+How deep do lines nest? In 1,060,234 lines of real code (Python 3.13's
+standard library, and the JavaScript of eight npm packages), under the
+specs' own lexers, 15 lines nest 10 deep or more, and one nests deeper than
+12: a JSON test's `[[[…"Not too deep"…]]]`, 19 deep. So 16 rounds cover
+every line but that one. Unpaired brackets are common, because of
+multi-line calls and blocks: 8% of the Python lines and 40% of the
+JavaScript ones have one.
+
+The alternative to peeling is counting. A left-to-right pass can count
+depth to a bound *D* and mark a closer at depth 0, and a right-to-left pass
+can count pending closers and mark an opener with none left. Without kinds,
+`(` pairs with `]`; with kinds counted separately, three counters each way,
+`([)]` passes; a stack of kinds would take (3^(*D*+1) − 1)/2 states, 64
+million to depth 16. Peeling pairs brackets without counting. Built into
+Fontlex Python and measured on 2,000 lines of this repository's Python (raw
+shaping time, the fastest of 15 runs, taken in turn; WOFF2 as each font's
+TTF re-encodes, so the rows compare alike):
+
+| Brackets | Kinds | Glyphs | GSUB lookups | GSUB bytes | WOFF2 (re-encoded) | ns/char, HarfBuzz | Core Text |
+|---|---|---|---|---|---|---|---|
+| none (before) | | 6,406 | 40 | 65,690 | 129,068 | 832 | 2,156 |
+| peeling, 8 rounds | yes | +54 | +16 | +736 | +704 | 889 | 2,330 |
+| **peeling, 16 rounds** | yes | +54 | +24 | +784 | +560 | 904 | 2,489 |
+| peeling, 32 rounds | yes | +54 | +40 | +880 | +440 | 932 | 2,606 |
+| peeling, 50 rounds | yes | +54 | +58 | +988 | +468 | 947 | 2,828 |
+| counters to 16, both ways | no | +246 | +23 | +6,436 | +1,948 | 889 | 2,385 |
+| counters to 50, both ways | no | +654 | +57 | +39,212 | +4,284 | 949 | 2,545 |
+
+The times are with both sets on; with them off, every font shapes as fast
+as before (829 to 843 ns in HarfBuzz). Each round costs about 1.4 ns a
+character in HarfBuzz and 12 in Core Text, so 16 rounds cost 9% and 15%;
+counters to 16 cost 7% and 11%, but four and a half times the glyphs, a
+right-to-left lookup DirectWrite ignores if it ever gets wrapped in an
+Extension lookup ([engines/README.md](../engines/README.md)), and they
+count past the bound wrong. On real code, kinds rarely change the answer:
+of the 651,355 lines above with a bracket, untyped counters disagree with
+pairing by kind on 9, and three counters for three kinds on 2, all lines
+that already had an unmatched bracket. They differ on typos, `f(a]`,
+which is what `ss02` is for: counters pair those two, peeling marks both.
+
+The fonts as built, before and after: Fontlex Python went from 6,406 to
+6,460 glyphs and from 128,280 to 129,592 bytes of WOFF2; Fontlex JavaScript
+from 13,094 to 13,148 glyphs and from 147,640 to 146,132 bytes, smaller,
+because every glyph now has a GDEF class and the class table shrank from
+3,878 bytes to 432. Shaping 2,000 lines of npm JavaScript, JavaScript takes
+811 ns a character in HarfBuzz before and 813 after with the sets off, 876
+with both on (+8%); in Core Text 1,403, 1,377 and 1,564 (+11%).
 
 ## Testing
 
@@ -124,6 +202,18 @@ with `--shaper coretext`, Core Text (Safari, native Mac apps), and checks:
   with spaces, no-break spaces and combining marks, must have a bar under
   exactly the characters past the column. The other checks skip the ruler's
   glyphs.
+- **Brackets** (if the spec has them). With both stylistic sets on, each
+  bracket's color or unmatched mark against `Model.brackets`, and every
+  glyph's state as above, over the hand-written cases, random lines of
+  nested brackets (names, strings and comments between them, up to three
+  levels past `rounds`, some with a bracket dropped, added or of another
+  kind), the random and transition cases, and lines of real code given
+  with `--corpus` (`check.sh` gives this repository's own `.py` or `.js`
+  files, less the few lines with characters the font lacks). A sample runs
+  again with each set alone and with neither, and the ruler and positioning
+  checks run again with both on. `Model.brackets` pairs brackets the way
+  the font does, round by round; a unit test checks that within the rounds
+  that is what a stack of open brackets gives.
 
 Core Text needs two allowances, both reported with counts: it improvises
 positions for marks the base font has no anchor for, but not once a mark or
@@ -133,14 +223,32 @@ and the base font.
 
 Results with JetBrains Mono, both shapers: everything passes for all four
 specs. Python: 7/7 examples, 33 hand cases, 20,000 random, 1,980 transition,
-41,980 positioning and 2,007 ruler cases. JavaScript: 14/14 examples, 40 hand cases,
-20,000 random, 7,840 transition and 47,840 positioning cases. German: 12/12
+41,980 positioning and 2,007 ruler cases; with both bracket sets on, 46
+hand-written lines, 5,000 nested, 21,980 random and transition, and every
+line of this repository's Python (19,640 when measured), 2,046 lines with
+each set alone and with neither, and again the ruler's cases and 10,046
+positioning cases. JavaScript: 14/14 examples, 40 hand cases, 20,000
+random, 7,840 transition and 47,840 positioning cases; brackets: 53
+hand-written lines, 5,000 nested, 27,840 random and transition, this
+repository's 525 lines of JavaScript, 2,053 with each set alone and with
+neither, and 10,053 positioning cases. German: 12/12
 examples, 38 hand cases, 20,000 random, 180 transition and 40,180
 positioning cases. German syllables: 6/6 examples, 32 hand cases, 20,000
-random, 40 transition and 40,040 positioning cases. Python and JavaScript
-also pass everything with Arial, Arial Black, Times New Roman Italic, STIX
-Two, SF Pro and Trattatello as base fonts in HarfBuzz; in Core Text, Arial
-and Times need `--unify-scripts`.
+random, 40 transition and 40,040 positioning cases.
+
+JavaScript, brackets and all, also passes everything with Arial, Arial
+Black, Times New Roman Italic, STIX Two, SF Pro and Trattatello as base
+fonts, in HarfBuzz and in Core Text, where Arial and Times need
+`--unify-scripts`. One exception: SF Pro has no GDEF glyph classes, so the
+compiler adds the ones HarfBuzz would guess (the bracket passes need them),
+and Core Text then spaces a combining mark the font has no anchor for
+differently (17 of 8,440 random strings). Python passes everything with
+them too but for its ruler, which has three gaps with these fonts: its
+glyphs split kerning pairs (see Known limits), HarfBuzz counts a combining
+mark the font lacks as a column (Arial Black has none), and Core Text
+miscounts with SF Pro. Until brackets came, a base font with no GDEF glyph
+classes (Trattatello, SF Pro) or with a version 1.0 GDEF (Arial, Times)
+didn't compile with a ruler at all.
 
 How well the German lists match the language is a separate question, which
 `german/evaluate.py` answers against gender-annotated text (see
@@ -185,12 +293,24 @@ which theme's colors dominate the code box's pixels.
   get Core Text's improvised position. In Fontlex Python that's always the
   case, since the ruler puts a slot after every base glyph. HarfBuzz never improvises when GPOS is
   present, so there both fonts draw it unpositioned.
+- Brackets pair up within one shaping run as well, so a call or a block
+  that spans lines leaves an unpaired bracket on each line, which `ss02`
+  draws as unmatched: that's why it is a set of its own, for one-line
+  fields. Chrome also ends a run at a tab or a change of script, and Safari
+  where a fallback font takes over. Pairs nested deeper than `rounds` on one
+  line read as unmatched.
+- The ruler's glyphs sit between characters, so with a base font that
+  kerns they can split a kerning pair: past the column the bar always does,
+  and a kerning lookup that doesn't skip marks stops at the slot after
+  every character. JetBrains Mono has no kerning.
 - The ruler counts within one shaping run as well. Chrome starts a new run
   at a tab or a change of script (a Cyrillic string, say), and the count
   starts over there; WebKit counts across scripts. It counts characters, not
   their widths, so it suits monospace fonts.
 - Native Windows apps (DirectWrite) also start a new run at a change of script,
-  and otherwise color as HarfBuzz does ([engines/README.md](../engines/README.md)).
+  and otherwise color as HarfBuzz does, brackets included: of this
+  repository's Python, the 19 lines it gets wrong are the 19 with Greek or
+  Cyrillic letters ([engines/README.md](../engines/README.md)).
 
 ## Compiler options
 

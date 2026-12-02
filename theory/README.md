@@ -380,10 +380,10 @@ in a text box.
 
 The cost model is passes × run length: depth *d* in a run of *n* glyphs
 costs about *d*·*n* glyph visits. For anything people write, the bound is
-invisible: nesting deeper than a few dozen is rare. A font can validate
-JSON's brackets, color brackets by depth (Lisp's rainbow parentheses), or
-match quotes, at any depth a human produces. The impossibility theorem
-still holds; it just sits at depth 4,000, past the edge of a text box.
+invisible: of a million lines of Python and JavaScript, one nests deeper
+than 12 (*measured*), and Fontlex Python and JavaScript pair and color
+brackets 16 deep ([specs/README.md](../specs/README.md#brackets-the-choices-measured)). The
+impossibility theorem still holds; it just sits past the edge of a text box.
 
 **Positions count without a bound.** The glyph channel can't count, but the
 layout channel can. GPOS gives each glyph an advance, which can be negative,
@@ -544,8 +544,8 @@ beat one large one.
   estimate (not built), on the order of 100,000 words fits in a few
   megabytes of tables. That suits Russian
   stress marks, the next learner font proposed for this repository.
-- **Structure checks at human depth**: brackets, quotes and tags to depth
-  50, in any text box, with unmatched ones marked.
+- **Structure checks at human depth**: quotes and HTML tags, paired the
+  way the code fonts now pair brackets, with unmatched ones marked.
 - **Bounded non-regular transformations by many small passes**: sorting
   letters, aligning digits for arithmetic on numbers of bounded length.
 - **Positions as a second output**: drawing depth, indentation or bars from
