@@ -46,12 +46,14 @@ import program as P
 import relaxed as R
 
 BASE = os.path.join(HERE, "..", "fonts", "JetBrainsMono-Regular.ttf")
-FINAL = {"glyph", "acc", "radical", "space", "hid", "root", "qbase", "fendbase", "adv", "dx", "dy", "dxy",
+FINAL = {"glyph", "acc", "radical", "delim", "space", "hid", "root", "qbase", "fendbase", "adv", "dx", "dy", "dxy",
          "dx@root", "dx@fend", "at@base", "y", "ink", "paren", "_"}
 SLOT_INDEX = {t: i for i, t in enumerate(P.ORDER)}
 # Each accent's shape: a character of the base font, and its scale.
 ACCENT_SHAPES = {"h": (0x2C6, 1), "b": (0xAF, 1), "v": (0x2192, 0.5), "d": (0x2D9, 1), "e": (0xA8, 1),
                  "t": (0x2DC, 1)}
+# A \\left or \\right delimiter's glyph: _delim<code><style><kind><b|m>
+DELIM_CODES = {"(": "p", ")": "q", "[": "b", "]": "d", "|": "v"}
 FILTER = 0x0010
 SKELETON = mp.SKELETON
 # Fontlex Math doesn't reuse a freed glyph that is in this many pool lookups
@@ -282,6 +284,9 @@ class Font:
         if k == "radical":
             _, st, kind, mode = v
             return self.radical(f"_radical{st}{kind}{mode}", st, kind, mode)
+        if k == "delim":
+            _, ch, st, kind, mode = v
+            return self.delim(f"_delim{DELIM_CODES[ch]}{st}{kind}{mode}", ch, st, kind, mode)
         if k in ("root", "qbase"):
             return b.empty(f"_{k}", 0, gdef_class=1)
         if k == "fendbase":
@@ -471,6 +476,53 @@ class Font:
                 pen.lineTo(tuple(map(round, p)))
             pen.closePath()
         return self.b.add(name, pen.glyph(), w if mode == "b" else 0, 0, 1 if mode == "b" else 3)
+
+    def delim(self, name, ch, st, kind, mode):
+        """A \\left or \\right delimiter one character wide, reaching
+        layout.delim_reach above and below the axis: a parenthesis as
+        paren()'s crescent, a bracket, or a bar."""
+        w, sc = L.WIDTH[st], L.SCALE[st]
+        a, h = L.AXIS[st], L.delim_reach(st, kind)
+        lo, hi = a - h, a + h
+        mirror = ch in ")]"
+        tt = TTGlyphPen(None)
+        if ch in "()":
+            end, belly, th, tip = 0.76 * w, 0.3 * w, 74 * sc, 26 * sc
+
+            def control(e, b):
+                return (8 * b - 2 * e) / 6
+            outer = [(end, hi), (control(end, belly), a + 0.55 * h), (control(end, belly), a - 0.55 * h), (end, lo)]
+            inner = [(end + tip, lo), (control(end + tip, belly + th), a - 0.5 * h),
+                     (control(end + tip, belly + th), a + 0.5 * h), (end + tip, hi)]
+            if mirror:
+                outer, inner = ([(w - x, y) for x, y in c] for c in (outer, inner))
+            pts = outer + inner
+            if sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1])) > 0:
+                outer, inner = inner[::-1], outer[::-1]
+            outer, inner = ([(round(x), round(y)) for x, y in c] for c in (outer, inner))
+            pen = Cu2QuPen(tt, max_err=1)
+            pen.moveTo(outer[0])
+            pen.curveTo(*outer[1:])
+            pen.lineTo(inner[0])
+            pen.curveTo(*inner[1:])
+            pen.closePath()
+        else:
+            if ch == "|":
+                x0, x1 = 0.5 * w - 45 * sc, 0.5 * w + 45 * sc
+                pts = [(x0, lo), (x0, hi), (x1, hi), (x1, lo)]
+            else:
+                x0, x1, stem, arm = 0.36 * w, 0.74 * w, 76 * sc, 64 * sc
+                pts = [(x0, lo), (x0, hi), (x1, hi), (x1, hi - arm), (x0 + stem, hi - arm),
+                       (x0 + stem, lo + arm), (x1, lo + arm), (x1, lo)]
+            if mirror:
+                pts = [(w - x, y) for x, y in pts][::-1]
+            if sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1])) > 0:
+                pts.reverse()           # clockwise, as TrueType draws outer contours
+            tt.moveTo(tuple(map(round, pts[0])))
+            for p in pts[1:]:
+                tt.lineTo(tuple(map(round, p)))
+            tt.closePath()
+        return self.b.add(name, tt.glyph(), w if mode == "b" else 0, 0, 1 if mode == "b" else 3)
 
     def paren(self, name, side, st, kind, dx):
         """A binomial's parenthesis: a crescent in a box L.PAREN[st] wide,
@@ -1113,6 +1165,19 @@ def commands(font):
     rules = []
     bs = cmap[ord("\\")]
     bs_hid = font.pl.nested({bs: hid})
+    # \\left( and \\right) first: a shorter name's rule (\\le followed by a
+    # letter) would stop them
+    left = [font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, "Ll"))}) for c in "left"]
+    for d in L.LEFT:
+        seq = [{bs}] + [{cmap[ord(c)]} for c in "left" + d]
+        rules.append(([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", "\\", "E"))}))] +
+                      [(k + 1, left[k]) for k in range(4)] +
+                      [(5, font.pl.nested({cmap[ord(d)]: font.char_glyph(("g", d, "Eo"))}))]))
+    right = font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.RIGHT)) for c in "right" + L.RIGHT})
+    for d in L.RIGHT:
+        seq = [{bs}] + [{cmap[ord(c)]} for c in "right" + d]
+        rules.append(([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", "\\", "E" + d))}))] +
+                      [(k, right) for k in range(1, 7)]))
     for name in sorted(names, key=lambda n: -len(n)):
         seq = [{bs}] + [{cmap[ord(c)]} for c in name]
         rules.append(([], seq, [letters], []))                  # a longer name: not this command
@@ -1161,6 +1226,12 @@ def initial(font):
         add(("g", ch, f"Y{1 + len(name)}"), ("Y", 1 + len(name)))
     for ch in sorted({n[0] for n in L.OPERATORS} | set(L.ESCAPES.values())):
         add(("g", ch, "Y2"), ("Y", 2))
+    for d in L.LEFT:                    # \\left('s ( opens a group, and \\right's backslash closes one
+        add(("g", d, "Eo"), ("O",))
+    for d in L.RIGHT:
+        add(("g", "\\", "E" + d), ("C",))
+    for c in sorted(set("right" + L.RIGHT)):
+        add(("g", c, P.RIGHT), (P.RIGHT,))
     mapping = {}
     for s, sets in J.items():
         for gv in sets["G"]:
@@ -1269,7 +1340,7 @@ def gpos(font):
 
     # heights in flow
     flow_bases = [g for g, v in finals.items()
-                  if (v[0] in ("glyph", "radical") and v[3] == "b") or v[0] in ("root", "qbase", "fendbase")]
+                  if (v[0] in ("glyph", "radical", "delim") and v[-1] == "b") or v[0] in ("root", "qbase", "fendbase")]
     ys = by_kind["y"]
     accents = by_kind["acc"]
     flow_accents = {g for g, v in accents.items() if v[3] == "b"}
@@ -1342,7 +1413,7 @@ def gpos(font):
     # chains
     members = {}
     for g, v in finals.items():
-        if v[0] in ("glyph", "radical") and v[3] == "m":
+        if v[0] in ("glyph", "radical", "delim") and v[-1] == "m":
             members[g] = anchor(0, 0)
         elif v[0] == "dx":
             members[g] = anchor(-v[1] * L.UNIT, 0)

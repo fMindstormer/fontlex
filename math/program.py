@@ -115,12 +115,17 @@ def restore_space(v):
 # the relaxed notation front.py gives it the name's last one). The last
 # letter's kind opens an overline with a head (frame Qa).
 WIDE = "Lw"
+# \\left( is a head E, its letters and the ( that opens its group (frame E);
+# \\right's backslash is a closer, and its letters and delimiter, RIGHT,
+# follow it (layout.lex). A closer's glyph says which it is ("E" and the
+# delimiter: right_closer), and so does an opener's ("Eo").
+RIGHT = "Lr"
 HEADS = {"frac": "F", "binom": "K", "sqrt": "R", "overline": "H", **{a: "H" for a in L.ACCENTS},
-         L.WIDE_ARROW: "H"}
-HEAD_KINDS = ("F", "K", "R", "H")
+         L.WIDE_ARROW: "H", "left": "E"}
+HEAD_KINDS = ("F", "K", "R", "H", "E")
 LETTERS = {"frac": "Lf", "binom": "Lk", "sqrt": "Ls", "overline": "Lo", **{a: "L" + c for a, c in L.ACCENTS.items()},
-           L.WIDE_ARROW: WIDE}
-LETTER_KINDS = tuple(LETTERS.values())
+           L.WIDE_ARROW: WIDE, "left": "Ll"}
+LETTER_KINDS = tuple(LETTERS.values()) + (RIGHT,)
 ACCENT_FRAMES = {"A" + c for c in L.ACCENTS.values()}     # an accent's braces: a group, but for the accent
 TAGS = set(HEAD_KINDS) | set(LETTER_KINDS) | {"Y"}
 
@@ -129,7 +134,8 @@ def tokens(line):
     """The font's tokens: dicts with "text" (their characters), "char"
     (what the token's glyph shows), and the tracks' first values."""
     out = []
-    for kind, start, end, value in L.lex(line):
+    toks = L.lex(line)
+    for i, (kind, start, end, value) in enumerate(toks):
         if kind == "cmd":
             first = HEADS[value]
             out.append({"text": "\\", "char": "\\", "S": (first,)})
@@ -139,11 +145,18 @@ def tokens(line):
         if kind == "sym":
             out.append({"text": line[start:end], "char": value, "S": ("Y", end - start)})
             continue
+        if kind == "rcmd":
+            out += [{"text": ch, "char": ch, "S": (RIGHT,)} for ch in value]
+            continue
         s = {"{": ("O",), "}": ("C",), "^": ("P",), "_": ("B",), " ": (" ",)}.get(kind, ("c",))
         out.append({"text": value, "char": value, "S": s})
+        if kind == "{" and value in L.LEFT:
+            out[-1]["tag"] = "Eo"
+        if kind == "}" and value == "\\":
+            out[-1]["tag"] = "E" + toks[i + 1][3][-1]
     for t in out:
         if t["S"] != (" ",):
-            tag = t["S"][0] if t["S"][0] in TAGS else None
+            tag = t.pop("tag", t["S"][0] if t["S"][0] in TAGS else None)
             t["G"] = ("g", t["char"], tag)
             for tr in TRACKS[1:]:
                 t[tr] = BLANK
@@ -210,7 +223,7 @@ def demote(v, depth):
 
 # Qo: an overline's, a root without a sign; Qa: a wide arrow's, an overline
 # with a head; Ah, Ab...: an accent's
-OPENS = {"Lf": "N", "Lk": "N", "Ls": "Q", "Lo": "Qo", WIDE: "Qa", "P": "U", "B": "W",
+OPENS = {"Lf": "N", "Lk": "N", "Ls": "Q", "Lo": "Qo", WIDE: "Qa", "P": "U", "B": "W", "Ll": "E",
          **{"L" + c: "A" + c for c in L.ACCENTS.values()}}
 OVERS = ("Q", "Qo", "Qa")     # the frames a root's counter measures
 
@@ -326,9 +339,16 @@ def check_b_step(count, v, limit=L.MAX_CHARS):
     return (v if k == "sp" else ("x",)), count
 
 
-def merge_checks(s, a, b):
+def right_closer(g):
+    """Whether a closer's glyph is \\right's backslash."""
+    return isinstance(g[2], str) and g[2][:1] == "E" and g[2][1:2] in L.RIGHT
+
+
+def merge_checks(s, a, b, right=False):
+    """A closer is fine with no space inside, not too long, and closing
+    \\left('s group if it is \\right's, else another."""
     if s[0] == "C":
-        return ("Ck", s[1], s[2], not a[1] and not b[1])
+        return ("Ck", s[1], s[2], not a[1] and not b[1] and right == (s[2] == "E"))
     if s[0] == "O":
         return ("Ok", s[1], s[2], a[1])
     return s
@@ -396,7 +416,7 @@ def valid_step(state, v):
         stacked = kind in ("U", "W") and valid and pending[2]
         return ("O", valid), (None, (kind, valid, stacked) if kind != "G" else None, "x")
     if k in HEAD_KINDS:
-        want = {"F": ("N",), "K": ("N",), "R": ("Q",), "H": ("Qo", "Qa") + tuple(ACCENT_FRAMES)}[k]
+        want = {"F": ("N",), "K": ("N",), "R": ("Q",), "H": ("Qo", "Qa") + tuple(ACCENT_FRAMES), "E": ("E",)}[k]
         valid = root is not None and root[0] in want and root[1]
         return ("root", valid), (pending, None, "x")
     if k in ("P", "B"):
@@ -467,7 +487,7 @@ def role_input(level):
             return ("in",)
         if d < level - 1:
             return ("out",)
-        if k in ("Fv", "Kv", "Rv", "Hv"):
+        if k in ("Fv", "Kv", "Rv", "Hv", "Ev"):
             return (k[0], s[2])
         if k in ("Pv", "Bv"):
             return (k[0],) + s[2:]
@@ -509,7 +529,8 @@ def role_step(state, v):
     nlast = None
     if k in HEAD_KINDS:
         if v[1]:
-            role = ("role", {"F": "froot", "K": "froot", "R": "sroot", "H": "oroot"}[k]) + (BINOM if k == "K" else ())
+            role = ("role", {"F": "froot", "K": "froot", "R": "sroot", "H": "oroot", "E": "oroot"}[k]) + \
+                (BINOM if k == "K" else ())
             return role, (frame, (k,), None, None)
         return ("out",), (frame, None, None, None)
     if k == "L":
@@ -557,7 +578,7 @@ def role_step(state, v):
             fk = kind + ("s" if pos != "alone" else "")
             return ("role", "gopen"), (("ok", fk, pos), None, None, None)
         b = BINOM if kind == "N" and root == ("K",) else ()
-        return ("role", "nopen" if kind == "N" else "qopen" if kind in OVERS else "bopen"), \
+        return ("role", "nopen" if kind == "N" else "qopen" if kind in OVERS else "eopen" if kind == "E" else "bopen"), \
             (("ok", kind) + b, None, None, None)
     if k == "C":
         kind, broken = v[1], v[2]
@@ -572,6 +593,8 @@ def role_step(state, v):
             if fk == "N":
                 return ("role", "mid") + b, (("D?",) + b, None, None, None)
             return ("role", "fend") + b, (None, None, None, None)
+        if fk == "E":            # \\right's letters after it hide
+            return ("role", "eend"), (None, ("E",), None, None)
         if fk in OVERS:          # a wide arrow's closer says so: its overbar ends in a head
             return ("role", "qend") + (("a",) if fk == "Qa" else ()), (None, None, None, None)
         if fk[0] in "UW":
@@ -600,7 +623,7 @@ def role_view(v):
 # 6. what each token is ---------------------------------------------------------
 
 REDUCING = {"N", "D", "U", "Us", "W", "Ws"}
-OPAQUE = {"N", "D", "Q", "Qo", "Qa", "Us", "Ws"}
+OPAQUE = {"N", "D", "Q", "Qo", "Qa", "Us", "Ws", "E"}
 CHAIN = {"N", "D"}
 
 
@@ -757,7 +780,7 @@ def contribution(s, b):
     if s[0] != "R":
         return None
     name, level, st, k, o = s[1:6]
-    if name in ("mid", "fend", "qend") and b == BLANK:
+    if name in ("mid", "fend", "qend", "eend") and b == BLANK:
         return None                  # an outer construct's, not counted yet
     if name == "froot":
         return [(o, 0, True, False)]
@@ -767,8 +790,10 @@ def contribution(s, b):
         return [(o, b[2], False, False)]
     if name == "fend":
         return [(o, max(0, -b[2]) + MARGINS + (PARENS[st] if is_binom(s) else 0), False, False)]
-    if name == "sroot":
+    if name in ("sroot", "eopen"):
         return [(o, WIDTH[st], False, False)]
+    if name == "eend":               # what it holds, and its own delimiter
+        return [(o, b[2] + WIDTH[st], False, False)]
     if name == "qend":
         return [(o, b[2], False, 2 if s[7:8] == ("a",) else False)]
     if name == "gclose" and b[0] in ("e1", "e2"):
@@ -786,6 +811,8 @@ def width_input(level, kind):
                 return (name,)
             if kind == "sqrt" and name in ("qopen", "qend"):
                 return (name,)
+            if kind == "sqrt" and name in ("eopen", "eend"):      # measured as a root is
+                return ("q" + name[1:],)
             if kind == "pair" and name in ("sopen", "gclose") and s[8] != "alone":
                 return (name, s[8])
         if kind == "pair" and s[0] == "T" and len(s) > 6 and s[6][1] != "alone" and s[4] == level:
@@ -1057,7 +1084,9 @@ def pad_input(level):
                 return ("froot",)
             if name in ("dopen", "nopen", "sroot"):
                 return (name,)
-            if name == "qend":
+            if name == "eopen":              # learns its kind as a root's sign does
+                return ("sroot",)
+            if name in ("qend", "eend"):
                 return ("qend", b[3])
         return ("x",)
     return fn
@@ -1251,7 +1280,8 @@ def program(relaxed=False):
            Derive("B", ["S"], lambda b, s: check_b_input(s), spaces=True)),
           LTR("B", (lambda c, v: check_b_step(c, v, R.MAX_CHARS)) if relaxed else check_b_step, 0, spaces=True),
           strip("B", spaces=True),
-          Derive("S", ["A", "B"], merge_checks), Map("S", restore_space, spaces=True),
+          Derive("S", ["A", "B", "G"], merge_checks, keys=[None, None, right_closer]),
+          Map("S", restore_space, spaces=True),
           Map("A", lambda v: BLANK), Map("B", lambda v: BLANK)]
     for level in range(1, L.MAX_DEPTH + 1):
         P += [Derive("A", ["S"], lambda a, s, l=level: valid_input(l)(s), spaces=True),
@@ -1304,8 +1334,8 @@ def finals():
     match another's."""
     import assemble
 
-    def made(slot, s, b=BLANK, c=BLANK, char=None):
-        return assemble.final({"S": s, "B": b, "C": c, "char": char})[slot]
+    def made(slot, s, b=BLANK, c=BLANK, char=None, tag=None):
+        return assemble.final({"S": s, "B": b, "C": c, "char": char, "tag": tag})[slot]
 
     def fend_width(c, is_fend):
         return c if is_fend else BLANK
@@ -1320,7 +1350,7 @@ def finals():
             if target[0] in ("fendbase", "acc"):      # made before (fend_base, accent)
                 return target
             if name == "G":
-                return made(name, s, b, char=target[1])
+                return made(name, s, b, char=target[1], tag=target[2])
             return made(name, s, b)
         return fn
     def keyed(name, sources=("S", "B")):

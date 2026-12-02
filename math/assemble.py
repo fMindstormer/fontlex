@@ -69,7 +69,8 @@ def final(t):
     flow; ("ink", band, direction, start, length, digit[, head]) a rule's
     piece, with a wide arrow's head at style `head`;
     ("paren", side, style, kind, dx) a binomial's parenthesis, dx 30s from
-    the glyph it hangs off, like ink. A binomial's end in flow has
+    the glyph it hangs off, like ink; ("delim", char, style, kind, b/m) a
+    \\left or \\right delimiter taller than the character (layout.delim_reach). A binomial's end in flow has
     ("dx@fend", pad, p): its parenthesis hangs off it, p 30s wide."""
     s, b, c = t["S"], t.get("B"), t.get("C")
     out = {k: NONE for k in SLOTS}
@@ -148,9 +149,16 @@ def final(t):
                 out["B"], out["C"] = rule_pieces(bar_band(st), "L", -1, pad + 1)
         if binom:
             out["B"] = ("paren", "R", st, details[1] if len(details) > 1 else 0, 0 if k == 0 else -(margin // 2 + p))
-    elif name == "sroot":
-        kind = b[1]
-        out["G"] = ("radical", st, kind, "m" if k else "b")
+    elif name in ("sroot", "eopen", "eend"):
+        # a root's sign, or a delimiter: the character itself at kind 0;
+        # \\right's is the one its glyph says (program.right_closer)
+        kind = b[1] if name != "eend" else b[3]
+        mode = "m" if k else "b"
+        if name == "sroot":
+            out["G"] = ("radical", st, kind, mode)
+        else:
+            ch = t["char"] if name == "eopen" else (t.get("tag") or "?")[1:2]     # (G's only)
+            out["G"] = ("delim", ch, st, kind, mode) if kind else ("glyph", ch, st, mode)
         if k:
             out["S"] = ("dx", P.WIDTH[st] * 2)
         elif y:
@@ -242,6 +250,8 @@ ROLE_USES = {
     "dopen": {"A": "s", "B": "s", "C": "s"},
     "fend": {"G": "k", "S": "ky", "A": "ks", "B": "ks", "C": "ks"},
     "sroot": {"G": "sk", "S": "sky"},
+    "eopen": {"G": "sk", "S": "sky"},
+    "eend": {"G": "sk", "S": "sky"},
     "qend": {"G": "k", "S": "ky", "A": "k", "B": "s", "C": "s"},
     "sopen": {"G": "kd", "A": "skd"},
     "gclose": {"G": "kd", "A": "skd"},
@@ -290,8 +300,10 @@ def need(slot, nc, b):
         if slot == "A":
             return ("fend", 0, 0, b[3]) if k else ("fend", 0, min(0, b[2]), False)
         return ("fend", 0, min(0, b[2]), False) if slot in "BC" else P.BLANK
-    if name == "sroot" and tag == "kind":
+    if name in ("sroot", "eopen") and tag == "kind":
         return b if slot == "G" else P.BLANK
+    if name == "eend" and tag == "qend":
+        return ("qend", 0, 0, b[3]) if slot == "G" else P.BLANK
     if name == "qend" and tag == "qend":
         return ("qend", 0, b[2], b[3]) if slot in "BC" else P.BLANK
     if name in ("sopen", "gclose") and slot == "G" and pos == "second":
@@ -336,12 +348,12 @@ def place(toks):
                 continue
             if kind == "space":
                 pen += L.WIDTH[0]
-            elif kind in ("glyph", "radical"):
-                st, mode = (g[2], g[3]) if kind == "glyph" else (g[1], g[3])
+            elif kind in ("glyph", "radical", "delim"):
+                st, mode = (g[1], g[3]) if kind == "radical" else (g[2], g[-1])
                 pos = (pen, y) if mode == "b" else link
                 if mode == "b":
                     pen += L.WIDTH[st]
-                ink.append(("glyph", g[1], st) + pos if kind == "glyph" else ("radical", st, g[2]) + pos)
+                ink.append(("radical", st, g[2]) + pos if kind == "radical" else (kind, g[1], st) + g[3:-1] + pos)
                 char = pos
             elif kind == "acc":
                 # in flow from the pen, which is past the character; in a chain, on the character

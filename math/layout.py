@@ -10,15 +10,17 @@ A line is ordinary text in which a small subset of LaTeX is laid out:
     \\hat{X} ...    an accent (ACCENTS) on each character of X
     \\overrightarrow{X}  one arrow over X, as \\vec over two or more
                    letters is (\\vec{AB})
+    \\left( X \\right)  X between delimiters (LEFT, RIGHT) as tall as it
+                   needs (its kind, as a root's)
     {X}            a group
-    \\alpha ...     a symbol (SYMBOLS)
+    \\alpha ...     a symbol (SYMBOLS); \\sin ... an operator name (OPERATORS)
 
 A construct the font can't lay out shows as the source text, in the style
 of whatever contains it. That's the case when it is incomplete (a brace
 never closed, a fraction without its denominator, or BRACE_LIMIT braces
 open when another one opens: that one and the rest of the line are text), holds a space (Safari
 gives a space its full width wherever it is, so nothing can be placed
-across one), nests deeper than MAX_DEPTH (MAX_FRACTIONS for fractions), or,
+across one), has a brace closed by \\right or a \\left( closed by a brace, nests deeper than MAX_DEPTH (MAX_FRACTIONS for fractions), or,
 for a construct that isn't inside another, runs longer than MAX_CHARS
 characters. Everything else is plain text, drawn in the text style.
 
@@ -37,6 +39,8 @@ layout(line) returns (ink, advance): ink is a sorted list of
   ("paren", side, style, kind, x, y)  a binomial's parenthesis, side "L" or
                                       "R", kind 1 if a part holds a fraction
   ("arrow", x0, x1, y0, y1)           a wide arrow's head (arrow_head), by its box
+  ("delim", char, style, kind, x, y)  a \\left or \\right delimiter taller than
+                                      a character (kind 1 or 2, delim_reach)
 and advance the line's width. Rules that touch or overlap at the same
 height are merged, since the font draws them in pieces.
 """
@@ -97,6 +101,12 @@ ESCAPES = {"{": "{", "}": "}", "|": "‖"}
 OPERATORS = ("arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "det", "dim",
              "exp", "gcd", "hom", "inf", "ker", "lg", "lim", "liminf", "limsup", "ln", "log", "max", "min",
              "Pr", "sec", "sin", "sinh", "sup", "tan", "tanh")
+# \\left( and \\right): the delimiters each takes. \\left's ( opens a group as
+# a brace would, and \\right's backslash closes it; its letters and
+# delimiter follow, hidden where the group is laid out.
+LEFT = "([|"
+RIGHT = ")]|"
+
 # Accents: the command and its code. An accent is drawn over each character
 # of its argument (the innermost accent, where they nest).
 ACCENTS = {"hat": "h", "bar": "b", "vec": "v", "dot": "d", "ddot": "e", "tilde": "t"}
@@ -162,6 +172,15 @@ def root_top(s, kind):
     return (HEIGHT[s], SUP[s] + HEIGHT[down(s)], fraction_height(s))[kind] + GAP[s]
 
 
+def delim_reach(s, kind):
+    """How far a delimiter of `kind` (1 over a superscript, 2 over a
+    fraction, as a root's) reaches above and below the axis, a little past
+    what it holds; kind 0 is the character itself."""
+    t = down(s)
+    top, bottom = ((SUP[s] + HEIGHT[t], DEPTH[s]), (fraction_height(s), fraction_depth(s)))[kind - 1]
+    return max(top - AXIS[s], bottom + AXIS[s]) + GAP[s] // 2
+
+
 def arrow_head(s):
     """A wide arrow's head at style s, a chevron in multiples of the bar's
     thickness t: (reach, half height, stroke, overshoot). Its arms reach 3t
@@ -212,6 +231,14 @@ def lex(line):
             while j < len(line) and line[j].isascii() and line[j].isalpha():
                 j += 1
             name = line[i + 1:j]
+            if name == "left" and j < len(line) and line[j] in LEFT:
+                out += [("cmd", i, j, "left"), ("{", j, j + 1, line[j])]
+                i = j + 1
+                continue
+            if name == "right" and j < len(line) and line[j] in RIGHT:
+                out += [("}", i, i + 1, "\\"), ("rcmd", i + 1, j + 1, line[i + 1:j + 1])]
+                i = j + 1
+                continue
             if name in COMMANDS:
                 out.append(("cmd", i, j, name))
                 i = j
@@ -293,6 +320,8 @@ class Node:
         self.kind, self.start, self.end = kind, start, None
         self.parts, self.ok, self.complete = [], True, False
         self.single = False       # a script whose argument is one token, not a group
+        self.braces = []          # (opener, closer) of each of its groups
+        self.close = None         # \\left's: \\right's backslash (its letters end it)
 
 
 def parse(toks):
@@ -320,11 +349,13 @@ def parse(toks):
         """A brace group at pos; returns the node with parts filled."""
         nonlocal pos
         node = Node(kind, start)
+        opener = pos
         pos += 1
         part, closed = items(True)
         node.parts.append(part)
         if closed:
             node.end = pos
+            node.braces.append((opener, pos))
             pos += 1
         node.complete = closed
         return node
@@ -339,8 +370,13 @@ def parse(toks):
             inner = group("group", i + 1)
             node.parts = inner.parts
             node.end = inner.end
+            node.braces = inner.braces
             if not inner.complete:
                 return node
+            if node.kind == "left" and toks[node.end][3] == "\\":
+                node.close = node.end          # \\right's letters and delimiter are its own
+                node.end += 1
+                pos += 1
             if node.kind not in FRACS:
                 node.complete = True
                 return node
@@ -348,6 +384,7 @@ def parse(toks):
                 den = group("group", pos)
                 node.parts += den.parts
                 node.end = den.end
+                node.braces += den.braces
                 node.complete = den.complete
             else:
                 node.complete = False       # a numerator without a denominator ends here
@@ -360,6 +397,7 @@ def parse(toks):
                 pos = i + 1
                 inner = group("group", i + 1)
                 node.parts, node.end, node.complete = inner.parts, inner.end, inner.complete
+                node.braces = inner.braces
             else:
                 node.single, node.parts, node.end, node.complete = True, [[i + 1]], i + 1, True
                 pos = i + 2
@@ -382,9 +420,11 @@ def validate(items, toks, depth=0, fractions=0, chars=None):
             continue
         d, f = depth + 1, fractions + is_frac(it)
         has_space = any(toks[t][0] == " " for t in region(it, toks))
-        last = toks[it.end][2] if it.end is not None else toks[-1][2]
+        last = toks[it.close if it.close is not None else it.end][2] if it.end is not None else toks[-1][2]
         long = depth == 0 and last - toks[it.start][1] > chars
-        it.ok = it.complete and not has_space and d <= MAX_DEPTH and f <= MAX_FRACTIONS and not long
+        # \\left('s ( is closed by \\right, and a brace by a brace
+        matched = all((toks[o][3] in LEFT) == (toks[c][3] == "\\") for o, c in it.braces)
+        it.ok = it.complete and not has_space and d <= MAX_DEPTH and f <= MAX_FRACTIONS and not long and matched
         for part in it.parts:
             validate(part, toks, d, f, chars)
 
@@ -469,10 +509,14 @@ class Layout:
                 w += self.seq(it.parts[0], s, x + w, y, acc=acc)
             elif it.kind in ACCENTS:
                 w += self.seq(it.parts[0], s, x + w, y, acc=ACCENTS[it.kind])
+            elif it.kind == "left":
+                kind = self.height(it.parts[0])
+                inner = self.seq(it.parts[0], s, x + w + WIDTH[s], y, acc=acc)
+                self.delim(self.toks[it.start + 1][3], s, kind, x + w, y)
+                self.delim(self.toks[it.end][3][-1], s, kind, x + w + WIDTH[s] + inner, y)
+                w += 2 * WIDTH[s] + inner
             elif it.kind in ("sqrt", "overline", WIDE_ARROW):
-                # a wide arrow's head reaches as high as a fraction would
-                kind = 2 if has(it.parts[0], lambda n: is_frac(n) or n.kind == WIDE_ARROW) else \
-                    1 if has(it.parts[0], lambda n: n.kind == "sup") else 0
+                kind = self.height(it.parts[0])
                 sign = WIDTH[s] if it.kind == "sqrt" else 0     # an overline has no sign
                 inner = self.seq(it.parts[0], s, x + w + sign, y, acc=acc)
                 if sign:
@@ -508,6 +552,16 @@ class Layout:
                 w += m + 2 * MARGIN + 2 * p
             i += 1
         return w
+
+    def height(self, items):
+        """A root's or delimiters' kind: 2 over a fraction (or a wide
+        arrow, whose head reaches as high as a fraction would), 1 over a
+        superscript, else 0."""
+        return 2 if has(items, lambda n: is_frac(n) or n.kind == WIDE_ARROW) else \
+            1 if has(items, lambda n: n.kind == "sup") else 0
+
+    def delim(self, ch, s, kind, x, y):
+        self.ink.append(("delim", ch, s, kind, x, y) if kind else ("glyph", ch, s, x, y))
 
     def measure(self, items, s):
         saved = self.ink
