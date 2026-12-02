@@ -1153,41 +1153,43 @@ def compile_insert(font, p, J, SP):
 def commands(font):
     """\\frac, \\sqrt and \\overline get their own backslash and letters; a symbol's
     backslash becomes the symbol's own glyph (until the final passes) and
-    its letters hide."""
+    its letters hide. The substitutions it calls are the passes' pool's
+    (Font.nested), not a lookup each: one for each symbol's backslash took
+    180."""
     b, cmap = font.b, font.cmap
     letters = {cmap[ord(c)] for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"}
     hid = font.glyph("G", ("hid",))
-    to_hid = font.pl.nested({g: hid for g in letters})
-    letter_of = {name: font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in name})
+    to_hid = font.nested({g: hid for g in letters})
+    letter_of = {name: font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in name})
                  for name in L.COMMANDS}
     # \\vec{AB}: over two or more letters and nothing else, a wide arrow's
     # letters (layout.wide_vecs)
     alpha = {cmap[ord(c)] for c in font.chars if L.is_letter(c)}
-    wide = font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.WIDE)) for c in "vec"})
+    wide = font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.WIDE)) for c in "vec"})
     lb, rb = {cmap[ord("{")]}, {cmap[ord("}")]}
     names = list(L.COMMANDS) + list(L.SYMBOLS) + list(L.OPERATORS)
     rules = []
     bs = cmap[ord("\\")]
-    bs_hid = font.pl.nested({bs: hid})
+    bs_hid = font.nested({bs: hid})
     # \\left( and \\right) first: a shorter name's rule (\\le followed by a
     # letter) would stop them
-    left = [font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, "Ll"))}) for c in "left"]
+    left = [font.nested({cmap[ord(c)]: font.char_glyph(("g", c, "Ll"))}) for c in "left"]
     for d in L.LEFT:
         seq = [{bs}] + [{cmap[ord(c)]} for c in "left" + d]
-        rules.append(([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", "\\", "E"))}))] +
+        rules.append(([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", "\\", "E"))}))] +
                       [(k + 1, left[k]) for k in range(4)] +
-                      [(5, font.pl.nested({cmap[ord(d)]: font.char_glyph(("g", d, "Eo"))}))]))
-    right = font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.RIGHT)) for c in "right" + L.RIGHT})
+                      [(5, font.nested({cmap[ord(d)]: font.char_glyph(("g", d, "Eo"))}))]))
+    right = font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.RIGHT)) for c in "right" + L.RIGHT})
     for d in L.RIGHT:
         seq = [{bs}] + [{cmap[ord(c)]} for c in "right" + d]
-        rules.append(([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", "\\", "E" + d))}))] +
+        rules.append(([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", "\\", "E" + d))}))] +
                       [(k, right) for k in range(1, 7)]))
     for name in sorted(names, key=lambda n: -len(n)):
         seq = [{bs}] + [{cmap[ord(c)]} for c in name]
         rules.append(([], seq, [letters], []))                  # a longer name: not this command
         if name in L.OPERATORS:
             # the backslash hides, and the first letter is a symbol two characters long
-            first = font.pl.nested({cmap[ord(name[0])]: font.char_glyph(("g", name[0], "Y2"))})
+            first = font.nested({cmap[ord(name[0])]: font.char_glyph(("g", name[0], "Y2"))})
             rules.append(([], seq, [], [(0, bs_hid), (1, first)]))
             continue
         if name in L.COMMANDS:
@@ -1196,26 +1198,26 @@ def commands(font):
             tag = f"Y{1 + len(name)}"
             head = font.char_glyph(("g", L.SYMBOLS[name], tag))
             letter = to_hid
-        first = font.pl.nested({bs: head})
+        first = font.nested({bs: head})
         if name == "vec":
             for n in range(L.MAX_CHARS, 1, -1):
                 rules.append(([], seq, [lb] + [alpha] * n + [rb], [(0, first)] + [(k, wide) for k in range(1, 4)]))
         rules.append(([], seq, [], [(0, first)] + [(k, letter) for k in range(1, len(seq))]))
     for alias, name in L.ALIASES.items():                       # \\dfrac: \\frac's head and letters
         seq = [{bs}] + [{cmap[ord(c)]} for c in alias]
-        letter = font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in alias})
+        letter = font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in alias})
         rules[:0] = [([], seq, [letters], []),
-                     ([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", "\\", P.HEADS[name]))}))] +
+                     ([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", "\\", P.HEADS[name]))}))] +
                       [(k, letter) for k in range(1, len(seq))])]
-    hid_all = font.pl.nested({g: hid for g in letters | lb | rb})
+    hid_all = font.nested({g: hid for g in letters | lb | rb})
     for c, sym in L.DOUBLE_STRUCK.items():                      # \\mathbb{R}: a symbol, the rest hides
         seq = [{bs}] + [{cmap[ord(x)]} for x in "mathbb{" + c + "}"]
-        rules.insert(0, ([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", sym, "Y10"))}))] +
+        rules.insert(0, ([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", sym, "Y10"))}))] +
                          [(k, hid_all) for k in range(1, 10)]))
     for c, sym in L.ESCAPES.items():                            # \\{: a symbol, and the brace hides
         g = cmap[ord(c)]
-        rules.append(([], [{bs}, {g}], [], [(0, font.pl.nested({bs: font.char_glyph(("g", sym, "Y2"))})),
-                                            (1, font.pl.nested({g: hid}))]))
+        rules.append(([], [{bs}, {g}], [], [(0, font.nested({bs: font.char_glyph(("g", sym, "Y2"))})),
+                                            (1, font.nested({g: hid}))]))
     font.pl.add(fb.lookup(6, [font.pl.chain_rule(*r) for r in rules]))
 
 
