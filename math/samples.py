@@ -6,7 +6,8 @@ import random
 
 import layout as L
 
-ATOMS = list("abcdxyzn012349+-=()<>,.'|*/!") + ["\\" + n for n in ("alpha", "pi", "theta", "le", "cdot", "infty", "sum", "to", "pm", "Delta")]
+ATOMS = list("abcdxyzn012349+-=()<>,.'|*/!") + ["\\" + n for n in ("alpha", "pi", "theta", "le", "cdot", "infty", "sum", "to", "pm", "Delta")] + \
+    ["\\" + n for n in ("sin", "log", "lim", "oplus", "mid", "langle", "{", "}", "mathbb{R}")]
 
 
 def formula(rng, depth=0):
@@ -38,6 +39,8 @@ def formula(rng, depth=0):
             out.append(s)
         elif depth < 4 and r < 0.44:
             out.append("{" + formula(rng, depth + 1) + "}")
+        elif depth < 4 and r < 0.47:
+            out.append("\\left" + rng.choice(L.LEFT) + formula(rng, depth + 1) + "\\right" + rng.choice(L.RIGHT))
         elif r < 0.51 and not depth:
             out.append(" ")
         else:
@@ -62,7 +65,7 @@ def mangle(rng, line):
         return line[:i] + " " + line[i:]
     if r < 0.9:
         return line[:i] + rng.choice("{}^_") + line[i:]
-    return line[:i] + rng.choice(("\\frac{", "\\binom{")) + line[i:]
+    return line[:i] + rng.choice(("\\frac{", "\\binom{", "\\left(", "\\right)")) + line[i:]
 
 
 def lines(n, seed=1):
@@ -106,6 +109,32 @@ EDGES = [
     "\\overrightarrow{\\frac{a}{b}}", "\\overrightarrow{x^2}", "\\sqrt{\\overrightarrow{x}}",
     "\\overrightarrow{\\overrightarrow{\\overrightarrow{x}}}", "\\overline{\\overrightarrow{AB}}",
     "\\overrightarrow{\\binom{n}{k}}", "\\hat{\\overrightarrow{xy}}", "\\overrightarrow{\\hat{x}y}",
+    # symbols and operator names (0.6)
+    "\\sin", "\\sin x", "\\sinx", "\\sinh", "\\sin^2x", "\\sin_1", "x^\\sin", "\\frac{\\sin x}{x}", "\\frac{\\sin{x}}{x}",
+    "\\lim_{x\\to0}", "\\liminf_{n}a_n", "\\log_2n", "\\ln", "\\Pr", "\\inf", "\\inft", "\\infty", "\\int",
+    "\\hat{\\sin}", "\\vec{\\sin}", "\\vec{a\\ln}", "\\sqrt{\\exp{x}}", "\\arcsin^{-1}",
+    "\\{", "\\}", "\\|", "\\{x\\mid x>0\\}", "\\|v\\|", "\\\\{", "\\{\\frac{a}{b}\\}", "\\frac{\\{a}{b\\}}", "x^\\{", "\\vec{AB\\}",
+    "A\\setminus B", "\\Leftrightarrow", "\\longleftarrow", "\\langle x,y\\rangle", "\\lfloor\\frac{n}{2}\\rfloor",
+    "\\emptyset\\varnothing", "\\hat{\\oplus}", "\\vec{\\Upsilon\\varpi}", "\\vec{ΥϖB}", "\\lbrace\\rbrace",
+    # \\left and \\right (0.6)
+    "\\left", "\\left(", "\\left(x", "\\left(x\\right", "\\left(x\\right)", "\\left(x\\right]", "\\left[x\\right|",
+    "\\left|x\\right|", "\\left (x\\right)", "\\left( x\\right)", "\\left(x\\right )", "\\left{x\\right}", "\\leftx",
+    "\\left(x}", "{x\\right)", "\\right)", "x\\right)", "\\right)\\left(", "\\left(\\right)", "\\left(x\\right)^2",
+    "\\left(x^2\\right)", "\\left(x_1\\right)", "\\left(\\frac{a}{b}\\right)", "\\left(\\frac{a}{b}\\right)^2",
+    "\\left(\\binom{n}{k}\\right)", "\\left(\\sqrt{\\frac{a}{b}}\\right)", "\\left(\\overrightarrow{AB}\\right)",
+    "\\frac{\\left(a\\right)}{b}", "\\frac{\\left(\\frac{a}{b}\\right)}{c}", "\\frac{1}{\\left(x\\right)^2}",
+    "\\sqrt{\\left(\\frac{a}{b}\\right)}", "x^{\\left(a\\right)}", "\\hat{\\left(a\\right)}", "\\left(\\hat{a}\\right)",
+    "\\left(\\left(x\\right)\\right)", "\\left(\\left(\\left(x\\right)\\right)\\right)",
+    "\\left(\\left(\\left(\\left(x\\right)\\right)\\right)\\right)", "\\frac{a\\right)}{b}", "\\frac{\\left(a}{b\\right)}",
+    "\\left(\\frac{1}{2}", "\\left(\\frac{1}{2}\\right", "\\left(" + "x" * 23 + "\\right)", "\\left(" + "x" * 24 + "\\right)",    # 30, 31
+    "\\left(x\\right)\\left[y\\right]", "\\leftarrow\\left(x\\right)\\rightarrow", "\\left(\\vec{AB}\\right)",
+    # \\mathbb, \\dfrac and \\tfrac (0.6)
+    "\\mathbb{R}", "\\mathbb{R}^n", "x\\in\\mathbb{R}", "\\mathbb{E}[X]", "\\mathbb{A}", "\\mathbb{RR}", "\\mathbb{R",
+    "\\mathbb R", "\\mathbb", "\\mathbbx{R}", "\\hat{\\mathbb{R}}", "\\vec{\\mathbb{R}\\mathbb{N}}", "x_{\\mathbb{N}}",
+    "x^\\mathbb{Z}", "\\{\\mathbb{Q}\\}", "\\dfrac{a}{b}", "\\tfrac{1}{2}", "\\dfrac", "\\dfrac{a}", "\\dfracx{a}{b}",
+    "\\dbinom{n}{k}", "\\tbinom{n}{2}", "\\int f\\,dx", "\\frac{a\\,b}{c\\;d}", "10\\,000", "\\hat{a\\,b}", "x^\\,",
+    "\\vec{a\\,b}", "\\,", "\\:", "\\;", "\\!", "\\ ", "\\left(\\,x\\right)",
+    "\\frac{\\dfrac{a}{b}}{\\tfrac{c}{d}}", "\\sqrt{\\tfrac{" + "x" * 12 + "}{2}}", "\\sqrt{\\tfrac{" + "x" * 13 + "}{2}}",    # 30, 31
 ]
 
 

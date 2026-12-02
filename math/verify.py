@@ -28,6 +28,8 @@ from fontTools.ttLib import TTFont
 import layout as L
 import samples
 
+DELIMS = {"p": "(", "q": ")", "b": "[", "d": "]", "v": "|"}      # mathfont.DELIM_CODES
+
 
 class Reader:
     def __init__(self, path):
@@ -60,6 +62,9 @@ class Reader:
         m = re.fullmatch(r"_radical(\d)(\d)([bm])", name)
         if m:
             return ("radical", int(m.group(1)), int(m.group(2)), x, y)
+        m = re.fullmatch(r"_delim([a-z])(\d)(\d)([bm])", name)
+        if m:
+            return ("delim", DELIMS[m.group(1)], int(m.group(2)), int(m.group(3)), x, y)
         m = re.fullmatch(r"_paren([LR])(\d)(\d)o(m?)(\d+)", name)
         if m:
             dx = int(m.group(5)) * (-1 if m.group(4) else 1) * L.UNIT

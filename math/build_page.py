@@ -38,6 +38,9 @@ x_{n+1}=\frac{x_n}{2}+\frac{a}{2x_n}
 \vec{F}=m\ddot{x}, \hat{p}, \tilde{n}, \bar{x}_i
 \vec{AB}+\vec{BC}=\overrightarrow{AC}
 \frac{1}{1+\frac{1}{x}}
+\left|\frac{a}{b}\right|\le\left(\frac{1}{2}\right)^n
+\lim_{x\to0}\frac{\sin\,x}{x}=1, \log_2 8=3
+\{x\in\mathbb{R} \mid x^2<2\}
 \alpha_1^2+\beta_1^2 \theta\to\infty"""
 
 PAGE = """<!doctype html>
@@ -79,8 +82,14 @@ textarea#code { min-height: 47.8rem; white-space: pre; word-break: keep-all; ove
     <code>\\vec{v}</code>, <code>\\dot{x}</code>, <code>\\ddot{x}</code>, <code>\\tilde{n}</code>: on each character of
     what they cover, but <code>\\vec</code> over two or more letters is one arrow, <code>\\vec{AB}</code>), <code>x^2</code>, <code>x_1</code>,
     <code>x^{n+1}</code>, and both scripts at once, stacked (<code>x_1^2</code>, in either order).</li>
+    <li><code>\\left(</code> &hellip; <code>\\right)</code>, delimiters as tall as what they hold (a superscript, a
+    fraction): <code>(</code>, <code>[</code> or <code>|</code> and <code>)</code>, <code>]</code> or <code>|</code>,
+    in any pair.</li>
     <li>Braces as groups: <code>{a+b}^2</code>.</li>
     <li>Symbols: <ul class="keys">{{SYMBOLS}}</ul></li>
+    <li>Operator names, drawn as their letters, with scripts after them as LaTeX sets them inline
+    (<code>\\lim_{x\\to0}</code>, and big operators' limits too: <code>\\sum_{i=1}^n</code>):
+    <ul class="keys">{{OPERATORS}}</ul></li>
     <li>Constructs inside constructs, {{DEPTH}} deep, with at most {{FRACTIONS}} fractions (or binomials) inside one another,
     and at most {{CHARS}} characters in a construct that isn't inside another. Text inside a fraction or a
     script is set smaller, in three sizes.</li>
@@ -339,12 +348,16 @@ def main():
     import program
     font = TTFont(io.BytesIO(ttf))
     symbols = "".join(f"<li><code>\\{html.escape(k)}</code> {html.escape(v)}</li>" for k, v in L.SYMBOLS.items())
+    symbols += "".join(f"<li><code>\\{html.escape(k)}</code> {html.escape(v) if v != ' ' else '(a blank)'}</li>"
+                       for k, v in L.ESCAPES.items())
+    symbols += "".join(f"<li><code>\\mathbb{{{k}}}</code> {v}</li>" for k, v in L.DOUBLE_STRUCK.items())
+    operators = "".join(f"<li><code>\\{k}</code></li>" for k in L.OPERATORS)
     page = pages.fill(page, {
         "STYLE": pages.fill(pages.STYLE, {"FAMILY": family, "LIGHT": "", "DARK": "",
                                           "FONT": base64.b64encode(web_font(ttf)).decode()}),
         "SAMPLE": html.escape(sample),
         "FRONT": f"{len(front.front()) if args.relaxed else 0:,}",
-        "SYMBOLS": symbols,
+        "SYMBOLS": symbols, "OPERATORS": operators,
         "DEPTH": str(L.MAX_DEPTH), "FRACTIONS": str(L.MAX_FRACTIONS), "CHARS": str(R.MAX_CHARS if args.relaxed else L.MAX_CHARS),
         "PASSES": f"{len(program.program()):,}",
         "GLYPHS": f"{len(font.getGlyphOrder()):,}",
