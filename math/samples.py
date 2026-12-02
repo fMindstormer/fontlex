@@ -109,7 +109,7 @@ EDGES = [
     "\\overrightarrow{\\frac{a}{b}}", "\\overrightarrow{x^2}", "\\sqrt{\\overrightarrow{x}}",
     "\\overrightarrow{\\overrightarrow{\\overrightarrow{x}}}", "\\overline{\\overrightarrow{AB}}",
     "\\overrightarrow{\\binom{n}{k}}", "\\hat{\\overrightarrow{xy}}", "\\overrightarrow{\\hat{x}y}",
-    # symbols and operator names (0.6)
+    # symbols and operator names (0.5.5)
     "\\sin", "\\sin x", "\\sinx", "\\sinh", "\\sin^2x", "\\sin_1", "x^\\sin", "\\frac{\\sin x}{x}", "\\frac{\\sin{x}}{x}",
     "\\lim_{x\\to0}", "\\liminf_{n}a_n", "\\log_2n", "\\ln", "\\Pr", "\\inf", "\\inft", "\\infty", "\\int",
     "\\hat{\\sin}", "\\vec{\\sin}", "\\vec{a\\ln}", "\\sqrt{\\exp{x}}", "\\arcsin^{-1}",

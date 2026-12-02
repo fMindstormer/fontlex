@@ -35,7 +35,7 @@ lookups have them wrapped, and so break in DirectWrite:
 
 | Font | Reverse chaining lookups, wrapped | In DirectWrite |
 |---|---|---|
-| Fontlex Math | none (19, not wrapped since November 2026) | 566 of 568 lines the same (327 of 345 differed with them wrapped, before 0.6); the other two, `\vec{αβ}` and `\vec{ΥϖB}`, mix Greek and Latin letters in a construct (script runs, below) |
+| Fontlex Math | none (19, not wrapped since November 2026) | 566 of 568 lines the same (327 of 345 differed with them wrapped, before 0.5.5); the other two, `\vec{αβ}` and `\vec{ΥϖB}`, mix Greek and Latin letters in a construct (script runs, below) |
 | Fontlex Relaxed Math | none (51, not wrapped since November 2026) | 375 of 392 lines the same (of 387 at 24 characters: 372, 142 with them wrapped, 337 before the font placed a fraction's end, below); the others mix Greek and Latin letters in a construct (script runs, below) |
 | Fontlex Markdown (both editions) | none (59, not wrapped since November 2026) | 438 of 447 spec examples, all 23 GFM ones, 1,027 of 1,029 README lines and 279 of 292 random lines the same (with them wrapped, it took over 60 seconds on one line, `>\t\tfoo`); what differs is below |
 | Fontlex English, French | none (1, not wrapped since November 2026) | every check right: all 170,817 and 202,190 words in context (59% and 65% with it wrapped), every line of the English READMEs and of the French sample, and every stylistic set, once the app passes the default features with it and the font gives the reading markers variation sequences (below) |

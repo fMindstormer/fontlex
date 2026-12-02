@@ -92,7 +92,7 @@ by that width. Results on its 563 lines:
 - **WebKit (macOS 27):** Playwright's build of WebKit 27.2 draws 562 of 563
   the same, Greek letters included. The other is an empty
   `\overrightarrow{}`, an arrowhead that takes no room, which WebKit
-  doesn't draw. Safari's WebKit drew the 439 lines checked before 0.6 as
+  doesn't draw. Safari's WebKit drew the 439 lines checked before 0.5.5 as
   Playwright's did; it wasn't rechecked. With the lines placed otherwise,
   Safari's WebKit once left unpainted the end of a line with a space inside
   and the tops of `\binom{\binom{a}{b}}{c}`'s outer parentheses. With

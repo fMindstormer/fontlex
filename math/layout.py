@@ -80,7 +80,7 @@ SYMBOLS = {
     "infty": "∞", "partial": "∂", "nabla": "∇", "sum": "∑", "prod": "∏", "int": "∫",
     "to": "→", "rightarrow": "→", "leftarrow": "←", "leftrightarrow": "↔",
     "Rightarrow": "⇒", "iff": "⇔", "ldots": "…", "cdots": "⋯", "prime": "′",
-    # since 0.6
+    # since 0.5.5
     "Upsilon": "Υ", "varpi": "ϖ", "varsigma": "ς",
     "ast": "*", "star": "⋆", "bullet": "∙", "setminus": "\\", "wedge": "∧", "vee": "∨",
     "oplus": "⊕", "ominus": "⊖", "otimes": "⊗", "odot": "⊙", "dagger": "†", "ddagger": "‡",
