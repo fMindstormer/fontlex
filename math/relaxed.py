@@ -51,6 +51,9 @@ layout(line) returns what layout.layout does.
 import layout as L
 
 SYMBOLS = {"<=": "≤", ">=": "≥", "!=": "≠", "->": "→", "=>": "⇒", "+-": "±"}
+# The characters past ASCII its font has, to show as typed: Fontlex Math's
+# symbols up to 0.5 (layout.SYMBOLS has more since).
+CHARS = "¬±·×÷ΓΔΘΛΞΠΣΦΨΩαβγδεζηθικλμνξπρστυφχψωϕ…′←→↔⇒⇔∀∂∃∇∈∉∏∑∓∘∞∥∧∨∩∪∫∼≈≠≡≤≥≪≫⊂⊆⊥⋯"
 FUNCTIONS = ("sin", "cos", "tan", "log", "ln", "exp")
 OPERATORS = set("+-=<>*·×÷±≤≥≠→⇒")
 EDGES = OPERATORS | set(".,;:!?[]{}()~\"'`")    # what may touch a fraction

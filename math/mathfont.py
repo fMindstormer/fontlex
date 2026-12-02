@@ -71,8 +71,8 @@ RELAXED_POOL_CAP = 550
 
 
 class Font:
-    def __init__(self, base):
-        chars = {chr(c) for c in range(0x21, 0x7F)} | set(L.SYMBOLS.values())
+    def __init__(self, base, relaxed=False):
+        chars = {chr(c) for c in range(0x21, 0x7F)} | set(R.CHARS if relaxed else L.SYMBOLS.values())
         self.chars = sorted(chars)
         f = TTFont(base, recalcTimestamp=False)
         opts = subset.Options()
@@ -1109,11 +1109,18 @@ def commands(font):
     alpha = {cmap[ord(c)] for c in font.chars if L.is_letter(c)}
     wide = font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.WIDE)) for c in "vec"})
     lb, rb = {cmap[ord("{")]}, {cmap[ord("}")]}
-    names = list(L.COMMANDS) + list(L.SYMBOLS)
+    names = list(L.COMMANDS) + list(L.SYMBOLS) + list(L.OPERATORS)
     rules = []
     bs = cmap[ord("\\")]
+    bs_hid = font.pl.nested({bs: hid})
     for name in sorted(names, key=lambda n: -len(n)):
         seq = [{bs}] + [{cmap[ord(c)]} for c in name]
+        rules.append(([], seq, [letters], []))                  # a longer name: not this command
+        if name in L.OPERATORS:
+            # the backslash hides, and the first letter is a symbol two characters long
+            first = font.pl.nested({cmap[ord(name[0])]: font.char_glyph(("g", name[0], "Y2"))})
+            rules.append(([], seq, [], [(0, bs_hid), (1, first)]))
+            continue
         if name in L.COMMANDS:
             head, letter = font.char_glyph(("g", "\\", P.HEADS[name])), letter_of[name]
         else:
@@ -1121,11 +1128,14 @@ def commands(font):
             head = font.char_glyph(("g", L.SYMBOLS[name], tag))
             letter = to_hid
         first = font.pl.nested({bs: head})
-        rules.append(([], seq, [letters], []))                  # a longer name: not this command
         if name == "vec":
             for n in range(L.MAX_CHARS, 1, -1):
                 rules.append(([], seq, [lb] + [alpha] * n + [rb], [(0, first)] + [(k, wide) for k in range(1, 4)]))
         rules.append(([], seq, [], [(0, first)] + [(k, letter) for k in range(1, len(seq))]))
+    for c, sym in L.ESCAPES.items():                            # \\{: a symbol, and the brace hides
+        g = cmap[ord(c)]
+        rules.append(([], [{bs}, {g}], [], [(0, font.pl.nested({bs: font.char_glyph(("g", sym, "Y2"))})),
+                                            (1, font.pl.nested({g: hid}))]))
     font.pl.add(fb.lookup(6, [font.pl.chain_rule(*r) for r in rules]))
 
 
@@ -1149,6 +1159,8 @@ def initial(font):
         add(("g", c, P.WIDE), (P.WIDE,))
     for name, ch in L.SYMBOLS.items():
         add(("g", ch, f"Y{1 + len(name)}"), ("Y", 1 + len(name)))
+    for ch in sorted({n[0] for n in L.OPERATORS} | set(L.ESCAPES.values())):
+        add(("g", ch, "Y2"), ("Y", 2))
     mapping = {}
     for s, sets in J.items():
         for gv in sets["G"]:
@@ -1438,7 +1450,7 @@ def features_and_scripts(table, tag, indices):
 # assembling ---------------------------------------------------------------------
 
 def build(base=BASE, verbose=False, relaxed=False):
-    return build_font(Font(base), verbose, relaxed)
+    return build_font(Font(base, relaxed), verbose, relaxed)
 
 
 def build_font(font, verbose=False, relaxed=False):
@@ -1586,7 +1598,7 @@ def main():
     if args.gpos_only:
         f = rebuild_gpos(args.out)
     else:
-        font = Font(args.base)
+        font = Font(args.base, args.relaxed)
         f = build_font(font, verbose=True, relaxed=args.relaxed)
         if args.sidecar:
             json.dump({"gsub_sets": font.pl.first_set + len(font.pl.mark_sets),

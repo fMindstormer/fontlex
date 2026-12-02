@@ -6,7 +6,8 @@ import random
 
 import layout as L
 
-ATOMS = list("abcdxyzn012349+-=()<>,.'|*/!") + ["\\" + n for n in ("alpha", "pi", "theta", "le", "cdot", "infty", "sum", "to", "pm", "Delta")]
+ATOMS = list("abcdxyzn012349+-=()<>,.'|*/!") + ["\\" + n for n in ("alpha", "pi", "theta", "le", "cdot", "infty", "sum", "to", "pm", "Delta")] + \
+    ["\\" + n for n in ("sin", "log", "lim", "oplus", "mid", "langle", "{", "}")]
 
 
 def formula(rng, depth=0):
@@ -106,6 +107,13 @@ EDGES = [
     "\\overrightarrow{\\frac{a}{b}}", "\\overrightarrow{x^2}", "\\sqrt{\\overrightarrow{x}}",
     "\\overrightarrow{\\overrightarrow{\\overrightarrow{x}}}", "\\overline{\\overrightarrow{AB}}",
     "\\overrightarrow{\\binom{n}{k}}", "\\hat{\\overrightarrow{xy}}", "\\overrightarrow{\\hat{x}y}",
+    # symbols and operator names (0.6)
+    "\\sin", "\\sin x", "\\sinx", "\\sinh", "\\sin^2x", "\\sin_1", "x^\\sin", "\\frac{\\sin x}{x}", "\\frac{\\sin{x}}{x}",
+    "\\lim_{x\\to0}", "\\liminf_{n}a_n", "\\log_2n", "\\ln", "\\Pr", "\\inf", "\\inft", "\\infty", "\\int",
+    "\\hat{\\sin}", "\\vec{\\sin}", "\\vec{a\\ln}", "\\sqrt{\\exp{x}}", "\\arcsin^{-1}",
+    "\\{", "\\}", "\\|", "\\{x\\mid x>0\\}", "\\|v\\|", "\\\\{", "\\{\\frac{a}{b}\\}", "\\frac{\\{a}{b\\}}", "x^\\{", "\\vec{AB\\}",
+    "A\\setminus B", "\\Leftrightarrow", "\\longleftarrow", "\\langle x,y\\rangle", "\\lfloor\\frac{n}{2}\\rfloor",
+    "\\emptyset\\varnothing", "\\hat{\\oplus}", "\\vec{\\Upsilon\\varpi}", "\\vec{ΥϖB}", "\\lbrace\\rbrace",
 ]
 
 

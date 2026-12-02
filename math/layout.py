@@ -76,7 +76,27 @@ SYMBOLS = {
     "infty": "∞", "partial": "∂", "nabla": "∇", "sum": "∑", "prod": "∏", "int": "∫",
     "to": "→", "rightarrow": "→", "leftarrow": "←", "leftrightarrow": "↔",
     "Rightarrow": "⇒", "iff": "⇔", "ldots": "…", "cdots": "⋯", "prime": "′",
+    # since 0.6
+    "Upsilon": "Υ", "varpi": "ϖ", "varsigma": "ς",
+    "ast": "*", "star": "⋆", "bullet": "∙", "setminus": "\\", "wedge": "∧", "vee": "∨",
+    "oplus": "⊕", "ominus": "⊖", "otimes": "⊗", "odot": "⊙", "dagger": "†", "ddagger": "‡",
+    "leqslant": "≤", "geqslant": "≥", "cong": "≅", "simeq": "≃", "supset": "⊃", "supseteq": "⊇",
+    "ni": "∋", "mid": "∣", "vdash": "⊢", "emptyset": "∅", "varnothing": "∅", "ell": "ℓ",
+    "top": "⊤", "bot": "⊥", "lnot": "¬", "nexists": "∄", "therefore": "∴", "because": "∵",
+    "coprod": "∐", "bigcup": "⋃", "bigcap": "⋂", "dots": "…", "vdots": "⋮", "ddots": "⋱",
+    "gets": "←", "Leftarrow": "⇐", "Leftrightarrow": "⇔", "implies": "⇒", "impliedby": "⇐",
+    "mapsto": "↦", "uparrow": "↑", "downarrow": "↓", "longrightarrow": "⟶", "longleftarrow": "⟵",
+    "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉",
+    "lbrace": "{", "rbrace": "}", "vert": "|", "Vert": "‖", "lvert": "|", "rvert": "|",
 }
+# A backslash and one character that isn't a letter: a symbol too.
+ESCAPES = {"{": "{", "}": "}", "|": "‖"}
+# Operator names, drawn as their letters: the backslash hides, and the first
+# letter stands for it and itself (a symbol two characters long), so a
+# script after one goes after its last letter, as in LaTeX's text style.
+OPERATORS = ("arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "det", "dim",
+             "exp", "gcd", "hom", "inf", "ker", "lg", "lim", "liminf", "limsup", "ln", "log", "max", "min",
+             "Pr", "sec", "sin", "sinh", "sup", "tan", "tanh")
 # Accents: the command and its code. An accent is drawn over each character
 # of its argument (the innermost accent, where they nest).
 ACCENTS = {"hat": "h", "bar": "b", "vec": "v", "dot": "d", "ddot": "e", "tilde": "t"}
@@ -199,6 +219,15 @@ def lex(line):
             if name in SYMBOLS:
                 out.append(("sym", i, j, SYMBOLS[name]))
                 i = j
+                continue
+            if name in OPERATORS:
+                out.append(("sym", i, i + 2, name[0]))
+                out += [("char", k, k + 1, line[k]) for k in range(i + 2, j)]
+                i = j
+                continue
+            if not name and j < len(line) and line[j] in ESCAPES:
+                out.append(("sym", i, j + 1, ESCAPES[line[j]]))
+                i = j + 1
                 continue
         kind = ch if ch in "{}^_ " else "char"
         out.append((kind, i, i + 1, ch))
