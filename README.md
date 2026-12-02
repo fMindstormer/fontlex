@@ -131,12 +131,12 @@ JavaScript. The JavaScript lexer tells a regex from a division by
 remembering whether a value came last, across spaces and comments.
 ([specs/README.md](specs/README.md) is the reference.)
 
-Python's ruler shows the trade in miniature. A bar under every character
-past column 79 needs a counter on every character. On variants of
-JetBrains Mono's 1,363 characters, its 81 states would take 110,403
-glyphs, more than a font can have. Instead, an empty glyph after each
-character holds the count, units mod 10 and then tens: 19 states, 199
-glyphs.
+Python's ruler shows the trade in miniature: a counter to 79 on variants
+of JetBrains Mono's 1,363 characters would take 110,403 glyphs, so an
+empty glyph after each character holds the count instead, units mod 10
+and then tens, in 199 glyphs. Bracket pairs, in both fonts, need no
+counter: 16 passes each pair an opener with the closer right after it,
+among brackets not yet paired, in 54 glyphs ([specs/README.md](specs/README.md#brackets-the-choices-measured)).
 
 ### Markdown: one change of direction
 
@@ -318,7 +318,7 @@ know of earlier work we've missed, please open an issue.
 
 | Font | What the shaper does | Measured |
 |---|---|---|
-| [Python](https://fmindstormer.github.io/fontlex/python.html), [JavaScript](https://fmindstormer.github.io/fontlex/javascript.html) ([README](specs/README.md)) | runs a lexer compiled from a YAML spec and colors each token; Python also puts a bar under every character past PEP 8's 79 columns | every glyph's state matches a reference lexer: 20,000 random strings, every transition, every spec example; the ruler's bars on 2,007 lines; HarfBuzz and Core Text |
+| [Python](https://fmindstormer.github.io/fontlex/python.html), [JavaScript](https://fmindstormer.github.io/fontlex/javascript.html) ([README](specs/README.md)) | runs a lexer compiled from a YAML spec and colors each token; Python also puts a bar under every character past PEP 8's 79 columns; two stylistic sets color brackets by depth and mark unmatched ones | every glyph's state matches a reference lexer: 20,000 random strings, every transition, every spec example; the ruler's bars on 2,007 lines; brackets on 5,000 random lines of nested pairs and every line of this repository's code; HarfBuzz and Core Text |
 | [Markdown](https://fmindstormer.github.io/fontlex/markdown.html) ([README](markdown/README.md)) | renders GitHub Flavored Markdown line by line: CommonMark's inline rules, strikethrough, autolinks, block markup; markup hidden; mono and proportional | within its bounds, every one-line spec example, 20,000 random lines and 10,723 lines of real documents exactly as GitHub renders them |
 | [Math](https://fmindstormer.github.io/fontlex/math.html) ([README](math/README.md)) | typesets a small subset of LaTeX as you type: fractions, binomials, square roots, overlines, accents, superscripts and subscripts, Greek letters and symbols, nested 3 deep | 20,000 random lines laid out to the font unit as a separate layout model says, in HarfBuzz and Core Text; by screenshot in Chrome, Firefox and WebKit, on macOS, Linux and Windows |
 | [Relaxed math](https://fmindstormer.github.io/fontlex/relaxed-math.html) ([README](math/README.md#the-relaxed-notation)) | typesets math as people type it in plain text, `(a+b)/(c+d)`, `x^2`, `sqrt(x)`, and leaves prose alone: `and/or`, `w/o`, dates and paths stay text | the same, against a model of the notation; of 461,327 lines of man pages and READMEs, 311 get a construct, about half of them real math |
