@@ -23,6 +23,10 @@ RED_TOKEN = ("const k = document.getElementById('c-{}'); k.value = '#ff0000';"
              " k.dispatchEvent(new Event('input'));")
 
 
+SWITCH = "{{ const s = document.getElementById('{}'); s.checked = {}; s.dispatchEvent(new Event('change')); }}"
+TEXT = "document.getElementById('code').value = {!r};"
+
+
 def scenarios(token):
     """(name, script, theme whose colors should dominate, expect pure red)."""
     return [
@@ -32,6 +36,24 @@ def scenarios(token):
         ("light-page-dark-palette", THEME.format("light") + PALETTE.format("dark"), "dark", False),
         (f"custom-red-{token}", THEME.format("light") + PALETTE.format("custom") + RED_TOKEN.format(token),
          None, True),
+    ]
+
+
+def bracket_scenarios(pairs):
+    """With a spec's brackets: (name, script, bracket colors expected, pure
+    red expected), on a line of nested pairs and a stray bracket."""
+    nested = "".join(o for o, _ in pairs) * 2 + "x" + "".join(c for _, c in pairs)[::-1] * 2
+    stray = nested + " " + pairs[0][0] + "x" + pairs[-1][1] + " " + "".join(c for _, c in pairs) * 8
+    text = TEXT.format(("value " + nested + "\n") * 12 + stray)
+    reset = PALETTE.format("auto") + THEME.format("dark") + text
+    return [
+        ("brackets-off", reset + SWITCH.format("bk-depth", "false") + SWITCH.format("bk-unmatched", "false"),
+         False, False),
+        ("brackets-depth", reset + SWITCH.format("bk-depth", "true") + SWITCH.format("bk-unmatched", "false"),
+         True, False),
+        ("brackets-unmatched", reset + SWITCH.format("bk-depth", "true") + SWITCH.format("bk-unmatched", "true"),
+         True, True),
+        ("brackets-lexer-off", reset + SWITCH.format("hl", "false"), False, False),
     ]
 
 # A hidden window doesn't run CSS transitions and repaints lazily, so a color
@@ -127,6 +149,26 @@ def main():
         failed += not ok
         shown = ", ".join(f"{t} colors {n}" for t, n in counts.items())
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {shown}, pure red {reds}")
+    spec = yaml.safe_load(Path(args.spec).read_text())
+    if spec.get("brackets") and page.run("!!document.getElementById('bk-depth')"):
+        # Pixels in the dark theme's depth colors: many with the set on, few
+        # (antialiasing of other colors) without.
+        depth = [themes["dark"][t] for t in spec["brackets"]["depth"]]
+        counts = {}
+        for name, script, colored, red in bracket_scenarios(spec["brackets"]["pairs"]):
+            page.run(SETTLE + "(() => {" + script + "})();" + RELAYOUT + "1")
+            page.spin(0.5)
+            rep = page.snapshot_code()
+            if args.out:
+                rep.representationUsingType_properties_(NSPNGFileType, {}).writeToFile_atomically_(
+                    f"{args.out}/{name}.png", True)
+            px = list(pixels(rep))
+            counts[name] = sum(near(px, c) for c in depth)
+            reds = near(px, "#ff0000", 60)
+            ok = (reds > 0) == red and (counts[name] > 20 * max(counts.get("brackets-off", 0), 1)) == colored
+            failed += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {name}: bracket colors {counts[name]}, pure red {reds}")
+        page.run(SWITCH.format("hl", "true"))
     return 1 if failed else 0
 
 
