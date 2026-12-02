@@ -93,13 +93,14 @@ SYMBOLS = {
     "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉",
     "lbrace": "{", "rbrace": "}", "vert": "|", "Vert": "‖", "lvert": "|", "rvert": "|",
 }
-# A backslash and one character that isn't a letter: a symbol too.
-ESCAPES = {"{": "{", "}": "}", "|": "‖"}
+# A backslash and one character that isn't a letter: a symbol too. \\, \\:
+# and \\; are a blank as wide as a character (" ").
+ESCAPES = {"{": "{", "}": "}", "|": "‖", ",": " ", ":": " ", ";": " "}
 # \\mathbb{R} and the others the base font has: a symbol ten characters long.
 DOUBLE_STRUCK = {"R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ", "P": "ℙ", "E": "𝔼"}
 # Other names for commands: \\dfrac and \\tfrac are \\frac (whose parts are
 # set smaller, as \\tfrac's are, in every style).
-ALIASES = {"dfrac": "frac", "tfrac": "frac"}
+ALIASES = {"dfrac": "frac", "tfrac": "frac", "dbinom": "binom", "tbinom": "binom"}
 # Operator names, drawn as their letters: the backslash hides, and the first
 # letter stands for it and itself (a symbol two characters long), so a
 # script after one goes after its last letter, as in LaTeX's text style.
@@ -485,6 +486,8 @@ class Layout:
         return (end - start) * WIDTH[s]
 
     def char(self, ch, s, x, y, acc):
+        if ch == " ":                # \\, draws nothing
+            return
         self.ink.append(("glyph", ch, s, x, y))
         if acc:
             self.ink.append(("accent", acc, s, x, y))

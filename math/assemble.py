@@ -353,7 +353,8 @@ def place(toks):
                 pos = (pen, y) if mode == "b" else link
                 if mode == "b":
                     pen += L.WIDTH[st]
-                ink.append(("radical", st, g[2]) + pos if kind == "radical" else (kind, g[1], st) + g[3:-1] + pos)
+                if g[1] != " ":                 # (\\, is blank)
+                    ink.append(("radical", st, g[2]) + pos if kind == "radical" else (kind, g[1], st) + g[3:-1] + pos)
                 char = pos
             elif kind == "acc":
                 # in flow from the pen, which is past the character; in a chain, on the character

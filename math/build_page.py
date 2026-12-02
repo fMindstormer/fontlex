@@ -348,7 +348,8 @@ def main():
     import program
     font = TTFont(io.BytesIO(ttf))
     symbols = "".join(f"<li><code>\\{html.escape(k)}</code> {html.escape(v)}</li>" for k, v in L.SYMBOLS.items())
-    symbols += "".join(f"<li><code>\\{html.escape(k)}</code> {html.escape(v)}</li>" for k, v in L.ESCAPES.items())
+    symbols += "".join(f"<li><code>\\{html.escape(k)}</code> {html.escape(v) if v != ' ' else '(a blank)'}</li>"
+                       for k, v in L.ESCAPES.items())
     symbols += "".join(f"<li><code>\\mathbb{{{k}}}</code> {v}</li>" for k, v in L.DOUBLE_STRUCK.items())
     operators = "".join(f"<li><code>\\{k}</code></li>" for k in L.OPERATORS)
     page = pages.fill(page, {

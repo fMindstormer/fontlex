@@ -132,6 +132,8 @@ EDGES = [
     "\\mathbb{R}", "\\mathbb{R}^n", "x\\in\\mathbb{R}", "\\mathbb{E}[X]", "\\mathbb{A}", "\\mathbb{RR}", "\\mathbb{R",
     "\\mathbb R", "\\mathbb", "\\mathbbx{R}", "\\hat{\\mathbb{R}}", "\\vec{\\mathbb{R}\\mathbb{N}}", "x_{\\mathbb{N}}",
     "x^\\mathbb{Z}", "\\{\\mathbb{Q}\\}", "\\dfrac{a}{b}", "\\tfrac{1}{2}", "\\dfrac", "\\dfrac{a}", "\\dfracx{a}{b}",
+    "\\dbinom{n}{k}", "\\tbinom{n}{2}", "\\int f\\,dx", "\\frac{a\\,b}{c\\;d}", "10\\,000", "\\hat{a\\,b}", "x^\\,",
+    "\\vec{a\\,b}", "\\,", "\\:", "\\;", "\\!", "\\ ", "\\left(\\,x\\right)",
     "\\frac{\\dfrac{a}{b}}{\\tfrac{c}{d}}", "\\sqrt{\\tfrac{" + "x" * 12 + "}{2}}", "\\sqrt{\\tfrac{" + "x" * 13 + "}{2}}",    # 30, 31
 ]
 

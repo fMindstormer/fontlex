@@ -265,6 +265,9 @@ class Font:
             return b.empty("_hid", 0, gdef_class=3)
         if k == "glyph":
             _, ch, st, mode = v
+            if ch == " ":           # \\, : a blank of its own, not the space glyph
+                return b.empty(f"_thin{st}{mode}", L.WIDTH[st] if mode == "b" else 0,
+                               gdef_class=1 if mode == "b" else 3)
             base = self.cmap[ord(ch)]
             if st == 0 and mode == "b":
                 return base

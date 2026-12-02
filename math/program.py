@@ -706,7 +706,7 @@ def accentable(relaxed):
     letters only (relaxed.plain_accents). Without this the font would make
     an accent-tagged glyph for every character, as nothing tells the
     compiler what can't happen."""
-    return (lambda ch: ch.isalpha()) if relaxed else (lambda ch: True)
+    return (lambda ch: ch.isalpha()) if relaxed else (lambda ch: ch != " ")      # (\\, is blank)
 
 
 def accent_of(g):
