@@ -2,7 +2,7 @@
 """Check a math font in real browsers, by screenshot.
 
     python math/browsers.py pages OUT [--relaxed] [--n 300]
-    node math/browsers.mjs OUT chromium|firefox|webkit
+    node math/browsers.mjs OUT chromium|firefox|webkit    # SLICE=4000: wide pages in slices (Chromium)
     python math/browsers.py compare OUT chromium|firefox|webkit
 
 `pages` writes pages that draw each line twice in one place: as text in the
@@ -125,12 +125,27 @@ def compare(args):
         too_light = ImageChops.subtract(spread(b, ImageChops.darker), a, 1.0, -128)
         return ImageChops.lighter(too_dark, too_light).point(lambda v: 255 if v else 0)
 
+    def shot(page, c):
+        """The page's screenshot, stitched from slices if browsers.mjs took it in slices (SLICE)."""
+        path = Path(page.replace(".html", f".{args.browser}.{c}.png"))
+        parts = path.with_suffix(".slices.json")
+        if parts.exists():
+            meta = json.loads(parts.read_text(encoding="utf-8"))
+            slices = [Image.open(s).convert("L") for s in meta["slices"]]
+            scale = slices[0].height / meta["height"]          # device pixels per CSS pixel
+            whole = Image.new("L", (round(meta["width"] * scale), slices[0].height), 255)
+            x = 0
+            for s in slices:
+                whole.paste(s, (x, 0))
+                x += s.width
+            return whole
+        return Image.open(path).convert("L")
+
     path = out / f"widths.{args.browser}.json"
     widths = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
     total, bad, wide = 0, [], []
     for pn, pg in enumerate(index["pages"]):
-        text, ref = (Image.open(pg["page"].replace(".html", f".{args.browser}.{c}.png")).convert("L")
-                     for c in ("text", "ref"))
+        text, ref = (shot(pg["page"], c) for c in ("text", "ref"))
         w, h = min(text.width, ref.width), min(text.height, ref.height)
         text, ref = text.crop((0, 0, w, h)), ref.crop((0, 0, w, h))
         diff = ImageChops.lighter(missing(text, ref), missing(ref, text))

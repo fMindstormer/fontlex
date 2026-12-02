@@ -191,6 +191,7 @@ Browsers workflow runs it in Chromium and Firefox on Linux and Windows:
 
     python math/browsers.py pages /tmp/m --relaxed        # pages of lines, text and outlines
     node math/browsers.mjs /tmp/m chromium                # or firefox, webkit: screenshots
+    SLICE=4000 node math/browsers.mjs /tmp/m chromium     # Chrome 158: wide pages in slices
     python math/browsers.py compare /tmp/m chromium
 
 ## Known limits

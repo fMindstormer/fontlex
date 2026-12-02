@@ -12,3 +12,4 @@ build/extension-firefox/
 build/*.exe
 build/*.obj
 english/syllables/data/
+build/release-*/
