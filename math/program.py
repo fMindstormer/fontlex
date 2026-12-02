@@ -1280,7 +1280,8 @@ def program(relaxed=False):
            Derive("B", ["S"], lambda b, s: check_b_input(s), spaces=True)),
           LTR("B", (lambda c, v: check_b_step(c, v, R.MAX_CHARS)) if relaxed else check_b_step, 0, spaces=True),
           strip("B", spaces=True),
-          Derive("S", ["A", "B", "G"], merge_checks, keys=[None, None, right_closer]),
+          (Derive("S", ["A", "B"], merge_checks) if relaxed else      # (no \\right there)
+           Derive("S", ["A", "B", "G"], merge_checks, keys=[None, None, right_closer])),
           Map("S", restore_space, spaces=True),
           Map("A", lambda v: BLANK), Map("B", lambda v: BLANK)]
     for level in range(1, L.MAX_DEPTH + 1):
