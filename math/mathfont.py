@@ -74,7 +74,8 @@ RELAXED_POOL_CAP = 550
 
 class Font:
     def __init__(self, base, relaxed=False):
-        chars = {chr(c) for c in range(0x21, 0x7F)} | set(R.CHARS if relaxed else L.SYMBOLS.values())
+        chars = {chr(c) for c in range(0x21, 0x7F)} | \
+            set(R.CHARS if relaxed else list(L.SYMBOLS.values()) + list(L.DOUBLE_STRUCK.values()))
         self.chars = sorted(chars)
         f = TTFont(base, recalcTimestamp=False)
         opts = subset.Options()
@@ -1197,6 +1198,17 @@ def commands(font):
             for n in range(L.MAX_CHARS, 1, -1):
                 rules.append(([], seq, [lb] + [alpha] * n + [rb], [(0, first)] + [(k, wide) for k in range(1, 4)]))
         rules.append(([], seq, [], [(0, first)] + [(k, letter) for k in range(1, len(seq))]))
+    for alias, name in L.ALIASES.items():                       # \\dfrac: \\frac's head and letters
+        seq = [{bs}] + [{cmap[ord(c)]} for c in alias]
+        letter = font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in alias})
+        rules[:0] = [([], seq, [letters], []),
+                     ([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", "\\", P.HEADS[name]))}))] +
+                      [(k, letter) for k in range(1, len(seq))])]
+    hid_all = font.pl.nested({g: hid for g in letters | lb | rb})
+    for c, sym in L.DOUBLE_STRUCK.items():                      # \\mathbb{R}: a symbol, the rest hides
+        seq = [{bs}] + [{cmap[ord(x)]} for x in "mathbb{" + c + "}"]
+        rules.insert(0, ([], seq, [], [(0, font.pl.nested({bs: font.char_glyph(("g", sym, "Y10"))}))] +
+                         [(k, hid_all) for k in range(1, 10)]))
     for c, sym in L.ESCAPES.items():                            # \\{: a symbol, and the brace hides
         g = cmap[ord(c)]
         rules.append(([], [{bs}, {g}], [], [(0, font.pl.nested({bs: font.char_glyph(("g", sym, "Y2"))})),
@@ -1226,6 +1238,11 @@ def initial(font):
         add(("g", ch, f"Y{1 + len(name)}"), ("Y", 1 + len(name)))
     for ch in sorted({n[0] for n in L.OPERATORS} | set(L.ESCAPES.values())):
         add(("g", ch, "Y2"), ("Y", 2))
+    for ch in L.DOUBLE_STRUCK.values():
+        add(("g", ch, "Y10"), ("Y", 10))
+    for alias, name in L.ALIASES.items():
+        for c in alias:
+            add(("g", c, P.LETTERS[name]), (P.LETTERS[name],))
     for d in L.LEFT:                    # \\left('s ( opens a group, and \\right's backslash closes one
         add(("g", d, "Eo"), ("O",))
     for d in L.RIGHT:

@@ -7,7 +7,7 @@ import random
 import layout as L
 
 ATOMS = list("abcdxyzn012349+-=()<>,.'|*/!") + ["\\" + n for n in ("alpha", "pi", "theta", "le", "cdot", "infty", "sum", "to", "pm", "Delta")] + \
-    ["\\" + n for n in ("sin", "log", "lim", "oplus", "mid", "langle", "{", "}")]
+    ["\\" + n for n in ("sin", "log", "lim", "oplus", "mid", "langle", "{", "}", "mathbb{R}")]
 
 
 def formula(rng, depth=0):
@@ -128,6 +128,11 @@ EDGES = [
     "\\left(\\left(\\left(\\left(x\\right)\\right)\\right)\\right)", "\\frac{a\\right)}{b}", "\\frac{\\left(a}{b\\right)}",
     "\\left(\\frac{1}{2}", "\\left(\\frac{1}{2}\\right", "\\left(" + "x" * 23 + "\\right)", "\\left(" + "x" * 24 + "\\right)",    # 30, 31
     "\\left(x\\right)\\left[y\\right]", "\\leftarrow\\left(x\\right)\\rightarrow", "\\left(\\vec{AB}\\right)",
+    # \\mathbb, \\dfrac and \\tfrac (0.6)
+    "\\mathbb{R}", "\\mathbb{R}^n", "x\\in\\mathbb{R}", "\\mathbb{E}[X]", "\\mathbb{A}", "\\mathbb{RR}", "\\mathbb{R",
+    "\\mathbb R", "\\mathbb", "\\mathbbx{R}", "\\hat{\\mathbb{R}}", "\\vec{\\mathbb{R}\\mathbb{N}}", "x_{\\mathbb{N}}",
+    "x^\\mathbb{Z}", "\\{\\mathbb{Q}\\}", "\\dfrac{a}{b}", "\\tfrac{1}{2}", "\\dfrac", "\\dfrac{a}", "\\dfracx{a}{b}",
+    "\\frac{\\dfrac{a}{b}}{\\tfrac{c}{d}}", "\\sqrt{\\tfrac{" + "x" * 12 + "}{2}}", "\\sqrt{\\tfrac{" + "x" * 13 + "}{2}}",    # 30, 31
 ]
 
 

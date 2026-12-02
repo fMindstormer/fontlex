@@ -95,6 +95,11 @@ SYMBOLS = {
 }
 # A backslash and one character that isn't a letter: a symbol too.
 ESCAPES = {"{": "{", "}": "}", "|": "‖"}
+# \\mathbb{R} and the others the base font has: a symbol ten characters long.
+DOUBLE_STRUCK = {"R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ", "P": "ℙ", "E": "𝔼"}
+# Other names for commands: \\dfrac and \\tfrac are \\frac (whose parts are
+# set smaller, as \\tfrac's are, in every style).
+ALIASES = {"dfrac": "frac", "tfrac": "frac"}
 # Operator names, drawn as their letters: the backslash hides, and the first
 # letter stands for it and itself (a symbol two characters long), so a
 # script after one goes after its last letter, as in LaTeX's text style.
@@ -238,6 +243,15 @@ def lex(line):
             if name == "right" and j < len(line) and line[j] in RIGHT:
                 out += [("}", i, i + 1, "\\"), ("rcmd", i + 1, j + 1, line[i + 1:j + 1])]
                 i = j + 1
+                continue
+            if name == "mathbb" and line[j:j + 1] == "{" and line[j + 2:j + 3] == "}" \
+                    and line[j + 1:j + 2] in DOUBLE_STRUCK:
+                out.append(("sym", i, j + 3, DOUBLE_STRUCK[line[j + 1]]))
+                i = j + 3
+                continue
+            if name in ALIASES:
+                out.append(("cmd", i, j, ALIASES[name]))
+                i = j
                 continue
             if name in COMMANDS:
                 out.append(("cmd", i, j, name))
