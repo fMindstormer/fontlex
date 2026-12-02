@@ -39,7 +39,7 @@ x_{n+1}=\frac{x_n}{2}+\frac{a}{2x_n}
 \vec{AB}+\vec{BC}=\overrightarrow{AC}
 \frac{1}{1+\frac{1}{x}}
 \left|\frac{a}{b}\right|\le\left(\frac{1}{2}\right)^n
-\lim_{x\to0}\frac{\sin{x}}{x}=1, \log_2 8=3
+\lim_{x\to0}\frac{\sin\,x}{x}=1, \log_2 8=3
 \{x\in\mathbb{R} \mid x^2<2\}
 \alpha_1^2+\beta_1^2 \theta\to\infty"""
 
