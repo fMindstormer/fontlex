@@ -225,12 +225,12 @@ Results with JetBrains Mono, both shapers: everything passes for all four
 specs. Python: 7/7 examples, 33 hand cases, 20,000 random, 1,980 transition,
 41,980 positioning and 2,007 ruler cases; with both bracket sets on, 46
 hand-written lines, 5,000 nested, 21,980 random and transition, and every
-line of this repository's Python (19,640 when measured), 2,046 lines with
+line of this repository's Python (20,231 at 0.5.5), 2,046 lines with
 each set alone and with neither, and again the ruler's cases and 10,046
 positioning cases. JavaScript: 14/14 examples, 40 hand cases, 20,000
 random, 7,840 transition and 47,840 positioning cases; brackets: 53
 hand-written lines, 5,000 nested, 27,840 random and transition, this
-repository's 525 lines of JavaScript, 2,053 with each set alone and with
+repository's 549 lines of JavaScript, 2,053 with each set alone and with
 neither, and 10,053 positioning cases. German: 12/12
 examples, 38 hand cases, 20,000 random, 180 transition and 40,180
 positioning cases. German syllables: 6/6 examples, 32 hand cases, 20,000
@@ -309,7 +309,7 @@ which theme's colors dominate the code box's pixels.
   their widths, so it suits monospace fonts.
 - Native Windows apps (DirectWrite) also start a new run at a change of script,
   and otherwise color as HarfBuzz does, brackets included: of this
-  repository's Python, the 19 lines it gets wrong are the 19 with Greek or
+  repository's Python, the 22 lines it gets wrong are the 22 with Greek or
   Cyrillic letters ([engines/README.md](../engines/README.md)).
 
 ## Compiler options

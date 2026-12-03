@@ -20,7 +20,8 @@
 5. With --draft, after the notes have no TODO left and every CI run of the
    commit succeeded: creates the draft release, tagged v<version> at the
    commit, with the files and the notes, and checks the uploaded files'
-   digests. Publishing stays a person's step:
+   digests and the notes. If the version's draft is there already, it checks
+   that draft instead of making another. Publishing stays a person's step:
    gh release edit v<version> --draft=false
 """
 
@@ -241,6 +242,32 @@ def notes(version, commit, repo, files, status, previous, runs):
     return "\n".join(lines) + "\n"
 
 
+def release_view(version, repo):
+    """The release v<version>, a draft or not, or None. gh release view finds a draft by its
+    tag's name even before the tag exists, where the API's list of releases can take minutes
+    to show a new draft."""
+    r = subprocess.run(["gh", "release", "view", f"v{version}", "--repo", repo, "--json",
+                        "isDraft,url,name,assets,body,targetCommitish"], cwd=ROOT, capture_output=True, text=True)
+    return json.loads(r.stdout) if r.returncode == 0 else None
+
+
+def check_draft(version, commit, repo, names, files, title, body):
+    r = release_view(version, repo)
+    if not r:
+        sys.exit(f"the draft of v{version} isn't there")
+    if r["targetCommitish"] != commit:
+        sys.exit(f"the draft of v{version} is at {r['targetCommitish'][:7]}, not {commit[:7]}")
+    up = {a["name"]: a["digest"].split(":", 1)[1] for a in r["assets"]}
+    bad = [n for n in names if up.get(n) != sha256(files[n])]
+    if bad or len(up) != len(names):
+        sys.exit(f"uploaded files differ: {bad or sorted(set(up) ^ set(names))}")
+    if r["name"] != title or r["body"].strip() != body.strip():
+        sys.exit(f"the draft's title or notes differ from notes.md: gh release edit v{version} --repo {repo} "
+                 "--title ... --notes-file notes.body.md")
+    print(f"draft {r['url']}, at {r['targetCommitish'][:7]}: {len(names)} files and the notes, all as uploaded. "
+          f"To publish:\n    gh release edit v{version} --repo {repo} --draft=false")
+
+
 def draft(version, commit, repo, out, files):
     text = (out / "notes.md").read_text()
     if "TODO" in text:
@@ -251,21 +278,18 @@ def draft(version, commit, repo, out, files):
     body = text[title.end():].lstrip("\n")
     body_file = out / "notes.body.md"
     body_file.write_text(body)
-    if run("git", "ls-remote", "--tags", "origin", f"v{version}"):
-        sys.exit(f"the tag v{version} exists already")
     names = sorted(files)
-    subprocess.run(["gh", "release", "create", f"v{version}", "--repo", repo, "--draft", "--target", commit,
-                    "--title", title.group(1), "--notes-file", str(body_file), *names], cwd=out, check=True)
-    for r in gh_json("api", f"repos/{repo}/releases"):
-        if r["draft"] and r["tag_name"] == f"v{version}":
-            up = {a["name"]: a["digest"].split(":", 1)[1] for a in r["assets"]}
-            bad = [n for n in names if up.get(n) != sha256(files[n])]
-            if bad or len(up) != len(names):
-                sys.exit(f"uploaded files differ: {bad or sorted(set(up) ^ set(names))}")
-            print(f"draft {r['html_url']}: {len(names)} files, all as uploaded. To publish:\n"
-                  f"    gh release edit v{version} --repo {repo} --draft=false")
-            return
-    sys.exit("the draft isn't there")
+    found = release_view(version, repo)
+    if found and not found["isDraft"]:
+        sys.exit(f"v{version} is published already")
+    if found:
+        print(f"the draft of v{version} is there already ({found['url']}): checking it, not making another")
+    else:
+        if run("git", "ls-remote", "--tags", "origin", f"v{version}"):
+            sys.exit(f"the tag v{version} exists already")
+        subprocess.run(["gh", "release", "create", f"v{version}", "--repo", repo, "--draft", "--target", commit,
+                        "--title", title.group(1), "--notes-file", str(body_file), *names], cwd=out, check=True)
+    check_draft(version, commit, repo, names, files, title.group(1), body)
 
 
 def main():
