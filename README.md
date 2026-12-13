@@ -163,7 +163,7 @@ Within its bounds it renders every one-line CommonMark spec example, and
 Fontlex Math typesets `\frac{a}{b}`, `\sqrt{x}`, `x^{n+1}` and `x_1^2`
 with nothing but substitution and mark attachment, with no math engine
 behind it. Every character is followed by four empty marks, *tracks*, each
-a separate scratch memory that a pass reads and writes. 245 passes, written
+a separate scratch memory that a pass reads and writes. 238 passes, written
 as Python functions with a simulator, work out:
 
 - what each brace opens;
@@ -181,7 +181,7 @@ the denominator.
 The first compiler needed 178,000 lookup subtables, where the format
 allows a few thousand lookups. Class-based rules, one pool of nested
 lookups shared by every pass, and a two-step substitution for glyphs with
-too many possible successors brought it to 1,653 lookups
+too many possible successors brought it to 1,635 lookups
 ([math/README.md](math/README.md)).
 
 ### Relaxed math: a compiler front end, inside a font
