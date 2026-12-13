@@ -23,20 +23,20 @@ TypeDrawers asks for AI use in a post to be labeled. So use these drafts as
 notes, for the structure, the figures and their sources, and write the
 posts yourself.
 
-**Fix the stale figures readers will click through to.**
+**Stale figures, fixed on this branch** in a commit of their own, apart
+from the drafts, so it can go onto main by itself. HN readers will click
+through to these files:
 
-- `README.md:166` says Fontlex Math runs 238 passes, and `README.md:184`
-  says it has 1,635 lookups. Those are figures from earlier versions:
-  `math/README.md:108` and `:170`, the demo page (`math/demo.html:98`) and
-  the font itself say 245 passes and 1,653 substitution lookups. The drafts
-  use 245 and 1,653.
-- theory/README.md's "Where to push next" is partly out of date:
-  - `theory/README.md:565` lists the column ruler as future work, at
-    "about 20 states and 70 glyphs". It shipped, in 199 glyphs.
-  - `theory/README.md:555` says Fontlex Markdown uses 97% of the glyph
-    ids. It uses 38,781, or 59%.
-  - `theory/README.md:546` names Russian stress marks as the next learner
-    font proposed for the repository, which readers will take as a plan.
+- `README.md` said Fontlex Math runs 238 passes and has 1,635 lookups,
+  figures from earlier versions. It now says 245 and 1,653, as
+  `math/README.md`, the demo page and the font do.
+- theory/README.md's "Where to push next" no longer lists the column
+  ruler, which shipped in 199 glyphs, and no longer names Russian stress
+  marks as the next learner font. It now says Fontlex Markdown uses 59% of
+  the glyph ids, not 97%.
+- Those deletions change the number of README lines the English font is
+  checked on, from 1,410 to 1,407, so `english/demo.html` (rebuilt) and
+  `english/README.md` change too.
 
 ## Claims to double-check
 

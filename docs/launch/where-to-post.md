@@ -85,8 +85,9 @@ the same caveat.
 
 ## Order
 
-1. Fix the stale figures listed in [README.md](README.md) first. The
-   top-level README is where HN readers land after the demo.
+1. Put this branch's fix to the stale figures on main first. It is one
+   commit, apart from the drafts ([README.md](README.md)). The top-level
+   README is where HN readers land after the demo.
 2. Post the Show HN on a day you can stay with the thread.
 3. Post on TypeDrawers with specific questions for font engineers, at any
    time; it doesn't compete with HN.
