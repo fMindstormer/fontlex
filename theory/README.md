@@ -542,8 +542,7 @@ beat one large one.
   can avoid states altogether by matching whole words with literal context
   rules: that costs table bytes (a few per letter), not glyphs. By that
   estimate (not built), on the order of 100,000 words fits in a few
-  megabytes of tables. That suits Russian
-  stress marks, the next learner font proposed for this repository.
+  megabytes of tables.
 - **Structure checks at human depth**: quotes and HTML tags, paired the
   way the code fonts now pair brackets, with unmatched ones marked.
 - **Bounded non-regular transformations by many small passes**: sorting
@@ -552,7 +551,7 @@ beat one large one.
   sums of advances, beyond what glyph states can count.
 - **Engine conformance**: compiled fonts with reference models as a
   standing test suite for HarfBuzz, Core Text and DirectWrite.
-- **Fontlex Markdown on slots.** It uses 97% of the glyph ids, nearly all
+- **Fontlex Markdown on slots.** It uses 59% of the glyph ids, nearly all
   of them for states in variants of characters. On slots most of them
   would be free, at a cost in time that the passes would need measuring
   for, and with spaces kept to one glyph for WebKit.
@@ -561,8 +560,6 @@ beat one large one.
   1,700 times as many. Larger machines need closures computed from
   structure (the product they came from) or a heuristic. The back pass
   could be decomposed again.
-- **A ruler in the code fonts**: Fontlex Python marking characters past
-  PEP 8's column 79, at about 20 states and 70 glyphs.
 
 ## Reproducing
 
