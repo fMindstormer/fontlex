@@ -23,9 +23,8 @@ TypeDrawers asks for AI use in a post to be labeled. So use these drafts as
 notes, for the structure, the figures and their sources, and write the
 posts yourself.
 
-**Stale figures, fixed on main** by `1e7429f` and `e97ee3b`. They were
-committed locally on 2026-12-13; push main before posting, since HN readers
-will click through to these files.
+**Stale figures, fixed on main** by `1e7429f` and `e97ee3b`, pushed on
+2026-12-13. HN readers will click through to these files.
 
 - `README.md` said Fontlex Math runs 238 passes and has 1,635 lookups,
   figures from earlier versions. It now says 245 and 1,653, as

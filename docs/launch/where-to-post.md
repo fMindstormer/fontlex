@@ -85,11 +85,11 @@ the same caveat.
 
 ## Order
 
-1. Push main first: it has the fixes to the stale figures
-   ([README.md](README.md)). The top-level README is where HN readers land
-   after the demo.
-2. Post the Show HN on a day you can stay with the thread.
-3. Post on TypeDrawers with specific questions for font engineers, at any
+1. Post the Show HN on a day you can stay with the thread.
+2. Post on TypeDrawers with specific questions for font engineers, at any
    time; it doesn't compete with HN.
-4. Post on Lobsters only from an account older than 70 days. Without one,
+3. Post on Lobsters only from an account older than 70 days. Without one,
    the about page suggests its chat.
+
+The stale figures in the top-level README, where HN readers land after the
+demo, are fixed on main ([README.md](README.md)).
