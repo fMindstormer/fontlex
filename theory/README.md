@@ -193,32 +193,32 @@ runs the machine as two passes:
 - The **back** reads that and follows the state within its block, so it
   needs only as many states as the largest block has.
 
-Every such partition is a union of closures of pairs of states.
-`cascade.py serial` computes the closure of every pair in the one-pass
-link-tail machine and builds the cheapest cascade, the one with the fewest
-states in front and back together. There are 423 partitions, found in about
-a minute on eight cores.
+Every such partition is a join of closures of pairs of states.
+`cascade.py serial` joins the 423 pair closures of the one-pass link-tail
+machine, cheapest first, up to a limit (1,185 partitions) and builds the one
+with the fewest states in front and back together (any needs at least 39).
+A check of every reachable state pair proves it annotates as the machine does.
 
 *Measured* (`cascade.py serial`; checked, counted and timed as in the
 previous section):
 
 | Link tails | Passes | States | Glyphs | GSUB | ns/char, HarfBuzz | Core Text |
 |---|---|---|---|---|---|---|
-| One pass, minimized | 1 | 364 | 873 | 19 KB | 5,877 | 7,607 |
-| Best split of 2 | 2 | 236 | 379 | 13 KB | 4,819 | 7,857 |
-| By hand | 8 | 172 | 121 | 9 KB | 3,660 | 6,731 |
-| Cascade found by search | 2 | 35 + 24 | 519 | 12 KB | 1,642 | 2,942 |
+| One pass, minimized | 1 | 364 | 873 | 19 KB | 5,283 | 6,746 |
+| Best split of 2 | 2 | 236 | 379 | 13 KB | 4,498 | 7,048 |
+| By hand | 8 | 172 | 121 | 9 KB | 3,525 | 6,124 |
+| Cascade found by search | 2 | 23 + 26 | 420 | 11 KB | 1,260 | 2,431 |
 
 What it shows:
 
 - **The search needs only the machine.** It was given the minimal one-pass
   machine, not the eight recognizers it was built from. It found two
-  passes of 59 states in all: a third of the hand split's states, and 2.2
-  times as fast in HarfBuzz (2.3 in Core Text). No split into independent
+  passes of 49 states in all: under a third of the hand split's states, and
+  2.8 times as fast in HarfBuzz (2.5 in Core Text). No split into independent
   passes comes close: the best one of two passes has 236 states.
-- **A cascade pays glyphs for its tape.** The front hands its 35 blocks to
-  the back at every character, so the cascade needs four times the hand
-  split's glyphs. An independent pass gives its glyphs back to the pool,
+- **A cascade pays glyphs for its tape.** The front hands its 23 blocks to
+  the back at every character, so the cascade needs three and a half times
+  the hand split's glyphs. An independent pass gives its glyphs back to the pool,
   but a cascade's tape has to last until the pass that reads it. What
   crosses between passes sets the glyphs; the states within them set the
   time.
@@ -557,10 +557,10 @@ beat one large one.
   state variants would be free, at a cost in time that the passes would
   need measuring for, and with spaces kept to one glyph for WebKit.
 - **Cascade search at scale.** Pair closures are quadratic in the states:
-  364 states take a minute, and raw HTML's single pass of 14,993 would take
-  1,700 times as many. Larger machines need closures computed from
-  structure (the product they came from) or a heuristic. The back pass
-  could be decomposed again.
+  364 states take a minute, raw HTML's 14,993 would take 1,700 times as
+  many, and their joins can be exponentially many. Larger machines need
+  closures computed from structure (the product they came from) or a
+  heuristic, and the back pass could be decomposed again.
 - **A ruler in the code fonts**: done. Fontlex Python marks every character
   past PEP 8's column 79 ([the lexer compiler](../specs/README.md#how-it-compiles)).
 
@@ -578,5 +578,5 @@ python theory/cascade.py --shaper harfbuzz --shaper coretext ruler 280 - 10 4x7 
 python theory/cascade.py --shaper harfbuzz --shaper coretext iban
 ```
 
-`./check.sh theory` runs them at small sizes (`split.py` on the link tails,
-`cascade.py` on the link tails, a ruler at column 80 and the IBAN check).
+`./check.sh theory` runs them at small sizes: `split.py` and `cascade.py` on
+the link tails, a ruler at column 80, the IBAN check and [a JSON machine](COMPILER.md).

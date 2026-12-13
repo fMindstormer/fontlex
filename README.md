@@ -380,9 +380,9 @@ tracked font and page byte for byte, so `git status` afterwards shows nothing.
   least possible. In general, which languages can k contextual lookups of
   bounded context recognize? This relates to locally testable languages
   and sliding-window automata.
-- **Which cut is cheapest?** `theory/split.py` and `theory/cascade.py`
-  search the ways to cut a machine into passes for small machines. Larger
-  ones, like Markdown's raw HTML, need a heuristic.
+- **Which cut is cheapest?** `theory/split.py`, `theory/cascade.py` and the
+  [JSON machine compiler](theory/COMPILER.md) search the cuts, completely for
+  small machines; larger ones, like Markdown's raw HTML, need a heuristic.
 - **Fewer glyphs per state.** Almost all variants belong to states that any
   character can enter. Moving state onto glyphs of its own (companion marks,
   a pass per independent counter) took Fontlex Markdown from 63,367 glyphs to
