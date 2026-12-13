@@ -8,6 +8,9 @@ name: Canary
 on:
   schedule: [{ cron: "23 6 * * 3" }]     # Wednesdays, the day after Chrome's and Firefox's releases
   workflow_dispatch:
+  # and when this file changes, on any branch: GitHub dispatches only workflows it knows, and
+  # schedules only the default branch's, so a change is tried out before it's merged
+  push: { paths: [.github/workflows/canary.yml] }
 permissions: { contents: read }
 jobs:
   newest:
