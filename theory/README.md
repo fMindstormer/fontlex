@@ -542,8 +542,8 @@ beat one large one.
   can avoid states altogether by matching whole words with literal context
   rules: that costs table bytes (a few per letter), not glyphs. By that
   estimate (not built), on the order of 100,000 words fits in a few
-  megabytes of tables. That suits Russian
-  stress marks, the next learner font proposed for this repository.
+  megabytes of tables: per-word hints like the learner fonts' for a whole
+  dictionary, not just the 20,000 to 30,000 words they list now.
 - **Structure checks at human depth**: quotes and HTML tags, paired the
   way the code fonts now pair brackets, with unmatched ones marked.
 - **Bounded non-regular transformations by many small passes**: sorting
@@ -552,17 +552,17 @@ beat one large one.
   sums of advances, beyond what glyph states can count.
 - **Engine conformance**: compiled fonts with reference models as a
   standing test suite for HarfBuzz, Core Text and DirectWrite.
-- **Fontlex Markdown on slots.** It uses 97% of the glyph ids, nearly all
-  of them for states in variants of characters. On slots most of them
-  would be free, at a cost in time that the passes would need measuring
-  for, and with spaces kept to one glyph for WebKit.
+- **Fontlex Markdown on slots.** It uses 59% of the glyph ids: 24,692
+  styled forms, 7,347 state variants and 4,536 temporaries. On slots most
+  state variants would be free, at a cost in time that the passes would
+  need measuring for, and with spaces kept to one glyph for WebKit.
 - **Cascade search at scale.** Pair closures are quadratic in the states:
   364 states take a minute, and raw HTML's single pass of 14,993 would take
   1,700 times as many. Larger machines need closures computed from
   structure (the product they came from) or a heuristic. The back pass
   could be decomposed again.
-- **A ruler in the code fonts**: Fontlex Python marking characters past
-  PEP 8's column 79, at about 20 states and 70 glyphs.
+- **A ruler in the code fonts**: done. Fontlex Python marks every character
+  past PEP 8's column 79 ([the lexer compiler](../specs/README.md#how-it-compiles)).
 
 ## Reproducing
 

@@ -17,12 +17,13 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const browserName = process.argv[2] ?? "chromium";
-const root = resolve(new URL("..", import.meta.url).pathname);
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");    // a URL's path isn't one on Windows
 const ext = join(root, "build", browserName === "firefox" ? "extension-firefox" : "extension");
 const sample = readFileSync(join(root, "french", "sample.txt"), "utf8").split("\n").slice(3, 6).join(" ");
 
@@ -53,8 +54,10 @@ async function chromium() {
       headless: true,
       args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
     });
-  // Chromium's id for an unpacked extension: the path's SHA-256, hex digits as a-p.
-  const id = createHash("sha256").update(ext).digest("hex").slice(0, 32)
+  // Chromium's id for an unpacked extension: the path's SHA-256, hex digits as a-p. On Windows
+  // it hashes the path's UTF-16 code units, the drive letter in upper case.
+  const hashed = process.platform === "win32" ? Buffer.from(ext.replace(/^[a-z]:/, (d) => d.toUpperCase()), "utf16le") : ext;
+  const id = createHash("sha256").update(hashed).digest("hex").slice(0, 32)
     .replace(/./g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
   const wrap = (page) => ({
     goto: (url) => page.goto(url),

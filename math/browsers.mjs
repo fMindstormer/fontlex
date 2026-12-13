@@ -93,5 +93,7 @@ for (const mode of ["typed", "fresh", "kerning"]) {
   await (await p.$("#code")).screenshot({ path: join(out, `type.${kind}.${mode}.png`) });
   await p.close();
 }
-console.log(`${kind}: ${await browser.version()}: ${index.pages.length} pages and the typing check shot in ${out}`);
+const version = await browser.version();
+writeFileSync(join(out, `version.${kind}.txt`), version);    // for browsers.py compare --summary
+console.log(`${kind}: ${version}: ${index.pages.length} pages and the typing check shot in ${out}`);
 await browser.close();
