@@ -250,8 +250,11 @@ and beta, on Linux and Windows (Chrome's headless shell, in slices), and
 the extension's test in both: a new browser's shaping should show up
 there before users meet it, as Chrome 158's and Firefox 158's did only
 in a local check (below). `compare --summary` lists in the job summary
-every line that differs and whether it is a known difference (lines that
-mix Greek and Latin letters); a job fails only on others.
+every line that differs and whether it is a known difference: a line that
+mixes Greek and Latin letters, or one at HarfBuzz's width with a pixel or
+two off where two outlines nearly touch and the browser's antialiasing
+fills the gap the outlines leave white (one Relaxed Math line, in Chrome
+158 and 159 on Linux). A job fails only on others.
 
 ## Known limits
 

@@ -15,7 +15,11 @@ the line out as wide as HarfBuzz's advances (whatever follows on the line
 goes by that width), and whether typing ended where setting the text did. It
 exits with status 1 on a difference, apart from lines that mix Greek and
 Latin letters: Chrome and Firefox shape those in separate runs, so a
-construct across them stays as its characters (a known limit).
+construct across them stays as its characters (a known limit). Nor does a
+line at HarfBuzz's width with at most 2 pixels off count: where two outlines
+nearly touch, a browser's antialiasing can fill the pixel between them that
+the outlines leave white, while a glyph out of place by the layout's
+smallest step differs along each of its edges.
 `--summary` appends a Markdown report to FILE (CI's job summary): every line
 that differs, known or not, and how.
 The fonts come from build/; the outlines need only HarfBuzz, so the check
@@ -41,6 +45,7 @@ import samples  # noqa: E402
 PX, ROW, TOP = 100, 480, 280        # px per em, row height, baseline in a row
 PER_PAGE = 25
 R = 2                               # px of tolerance
+SPECK = 2                           # at most this many pixels off, at the right width: antialiasing
 
 TYPED = {
     False: ["x=\\frac{a+b}{c}", "\\sqrt{x^2+1}", "e^{i\\pi}+1=0", "\\frac{1}{1+\\frac{1}{x}}",
@@ -172,9 +177,12 @@ def compare(args):
         return any("Ͱ" <= ch <= "Ͽ" for ch in line)
 
     known = [b for b in bad if greek(b[1])]
-    unknown = [b for b in bad if b not in known]
+    specks = [b for b in bad if b not in known and b[0] <= SPECK and b[1] not in {w[1] for w in wide}]
+    unknown = [b for b in bad if b not in known and b not in specks]
     print(f"{args.browser}: {total} lines, {total - len(bad)} the same as HarfBuzz's layout; "
-          f"{len(known)} differ that mix Greek and Latin (a known limit in Chrome and Firefox), {len(unknown)} other")
+          f"{len(known)} differ that mix Greek and Latin (a known limit in Chrome and Firefox), "
+          + (f"{len(specks)} by {SPECK} pixels or fewer (antialiasing where outlines nearly touch), " if specks else "")
+          + f"{len(unknown)} other")
     for diff, line in sorted(bad, reverse=True)[:15]:
         print(f"   {diff:7} px  {line!r}")
     spaced = []
@@ -211,9 +219,10 @@ def compare(args):
               f"set at once, font-kerning normal vs auto: {differ('kerning', 'fresh') or 'the same'}")
     if args.summary:
         version = out / f"version.{args.browser}.txt"       # browsers.mjs writes it
-        title = f"{index.get('font', out.name)} in {args.browser}"
-        if version.exists():
-            title += " " + version.read_text(encoding="utf-8").strip()
+        name = {"chromium": "Chromium", "firefox": "Firefox", "webkit": "WebKit"}.get(args.browser, args.browser)
+        title = f"{index.get('font', out.name)} in {name}"
+        if version.exists():                                # "160.0.8195.19", "firefox/163.0b3"
+            title += " " + version.read_text(encoding="utf-8").strip().removeprefix(f"{args.browser}/")
         typing = ("typing key by key ends with the same pixels as setting the text at once" if same else
                   f"**typing key by key differs from setting the text at once** ({differ('typed', 'fresh')})")
         summary(args.summary, title, total, bad, wide, spaced, greek, typing)
@@ -236,7 +245,8 @@ def summary(path, title, total, bad, wide, spaced, greek, typing):
     for off, line in wide:
         rows.setdefault(line, {})["width"] = off
     for line, r in rows.items():
-        r["known"] = ("mixes Greek and Latin" if greek(line) else
+        r["known"] = ("mixes Greek and Latin (two runs in Chrome and Firefox)" if greek(line) else
+                      "antialiasing where outlines nearly touch" if "width" not in r and r["px"] <= SPECK else
                       "a space inside (WebKit measures words apart)" if "px" not in r and (r["width"], line) in spaced
                       else "")
     new = [line for line, r in rows.items() if not r["known"]]
@@ -251,13 +261,13 @@ def summary(path, title, total, bad, wide, spaced, greek, typing):
         return "\n".join(out) + "\n\n"
 
     text = (f"### {title}\n\n{total} lines: {total - len(rows)} drawn and laid out as HarfBuzz has them, "
-            f"{len(known)} differ in known ways, {len(new)} otherwise; {typing}. Pixels off: pixels more than "
-            f"{R} px from the other drawing's; width off: the browser's width less HarfBuzz's advances.\n\n")
+            f"{len(known)} differ in known ways, {len(new)} otherwise; {typing}. Pixels off: pixels with none "
+            f"like them within {R} px in the other drawing; width off: the browser's width less HarfBuzz's "
+            f"advances.\n\n")
     if new:
         text += "Lines that differ beyond the known differences (math/README.md):\n\n" + table(new)
     if known:
-        text += (f"<details><summary>{len(known)} known differences (math/README.md): Chrome and Firefox "
-                 f"shape Greek and Latin letters as separate runs, and a construct can't span two</summary>\n\n"
+        text += (f"<details><summary>{len(known)} known differences (math/README.md)</summary>\n\n"
                  + table(known) + "</details>\n\n")
     with open(path, "a", encoding="utf-8") as f:
         f.write(text)
