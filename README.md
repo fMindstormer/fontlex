@@ -210,11 +210,11 @@ The learner fonts compile data instead of grammars. English and French
 pronunciation hints come from aligning spellings with CMUdict and Lexique
 pronunciations by hard EM: which letters are silent, which vowel takes the
 stress, where French liaison is obligatory (*les‿amis*, but not *les
-héros*). German nouns are colored by gender from lists learned from a
-treebank, and German syllables by TeX's hyphenation patterns. The
-pronunciation lexicons compile to class-based context rules, so their glyph
-count doesn't grow with the word list, and the German gender font matches
-32,000 whole words and endings.
+héros*). German and French nouns are colored by gender from lists learned
+from treebanks, and German syllables by TeX's hyphenation patterns. The
+pronunciation and French gender lexicons compile to class-based context
+rules, so their glyph count doesn't grow with the word list, and the German
+gender font matches 32,000 whole words and endings.
 
 Where a font can't decide (is *record* a noun or a verb?), a tagger that
 reads the whole sentence puts an invisible variation selector after the
@@ -237,10 +237,9 @@ them. CI rebuilds every font and page and fails unless the
 result matches the repository byte for byte.
 
 That checks the compiler, not the data. A font that does exactly what its
-lexicon says is only as right as the lexicon. The German fonts are scored
-on held-out text, and the reading markers on treebanks. The English and
-French hints have not been reviewed by fluent speakers yet; their review
-sheets are ready.
+lexicon says is only as right as the lexicon. The gender and German syllable
+fonts are scored on held-out text, the reading markers on treebanks; the
+English and French hints await fluent reviewers, with review sheets ready.
 
 **It found engine bugs.** Compiled fonts reach places hand-drawn fonts
 don't. The proportional Markdown font failed only in HarfBuzz, on lines
@@ -323,6 +322,7 @@ know of earlier work we've missed, please open an issue.
 | [Math](https://fmindstormer.github.io/fontlex/math.html) ([README](math/README.md)) | typesets a small subset of LaTeX as you type: fractions, binomials, square roots, overlines, accents, superscripts and subscripts, delimiters that grow, Greek letters, symbols and operator names, nested 3 deep | 20,000 random lines laid out to the font unit as a separate layout model says, in HarfBuzz and Core Text; by screenshot in Chrome, Firefox and WebKit, on macOS, Linux and Windows |
 | [Relaxed math](https://fmindstormer.github.io/fontlex/relaxed-math.html) ([README](math/README.md#the-relaxed-notation)) | typesets math as people type it in plain text, `(a+b)/(c+d)`, `x^2`, `sqrt(x)`, and leaves prose alone: `and/or`, `w/o`, dates and paths stay text | the same, against a model of the notation; of 461,327 lines of man pages and READMEs, 311 get a construct, about half of them real math |
 | [German genders](https://fmindstormer.github.io/fontlex/german.html) ([README](german/README.md)) | colors nouns by gender, from lists learned from a treebank and Wiktionary | on held-out newspaper text, 97% of nouns colored, 99.5% of them right |
+| [French genders](https://fmindstormer.github.io/fontlex/french-genders.html) ([README](french/genders/README.md)) | colors nouns by gender, from lists learned from Lexique and a treebank; a word that is also a verb or has two genders takes its color from the determiner before it (*la porte*, *il porte*) | on held-out text, 83–86% of nouns colored, 99.87–99.98% of them right; 491,934 cases as the lists say, in HarfBuzz and Core Text |
 | [German syllables](https://fmindstormer.github.io/fontlex/german-syllables.html) ([README](german/syllables/README.md)) | colors syllables in turn, as German schools teach reading | 97.5% of held-out first-reader words split exactly right |
 | [English syllables](https://fmindstormer.github.io/fontlex/english-syllables.html) ([README](english/syllables/README.md)) | colors syllables in turn, as dictionaries split them, with patterns trained on the Moby Hyphenation List | 99.7% of frequent words and 83.9% of held-out words split as the list does; not yet reviewed by teachers |
 | [English pronunciation](https://fmindstormer.github.io/fontlex/english.html) ([README](english/README.md)) | marks stressed and reduced vowels and silent letters of 30,000 words; noun/verb pairs read the word before (*the record*, *to record*) or an invisible [reading marker](markers/README.md); a stylistic set turns each kind of hint off | 170,817 of 170,817 cases as the lexicon says, in HarfBuzz and Core Text; the lexicon awaits review by fluent speakers |
@@ -345,14 +345,14 @@ Then use the font in CSS:
 textarea { font-family: "Fontlex Python", monospace; font-palette: light; }
 ```
 
-`./check.sh` builds all eleven fonts and the demo pages and runs every check
+`./check.sh` builds all twelve fonts and the demo pages and runs every check
 the machine supports; `./check.sh markdown` (or `unit`, `python`,
-`javascript`, `german`, `syllables`, `math`, `english`, `english-syllables`, `french`, `extension`, `theory`) runs some of it.
+`javascript`, `german`, `syllables`, `math`, `english`, `english-syllables`, `french`, `french-genders`, `extension`, `theory`) runs some of it.
 On macOS, `pip install -r requirements-macos.txt` adds the Core Text
-(Safari, native apps) and WebKit checks. The German treebank scores need
-data that isn't in the repository (`german/fetch_ud.sh german/data`);
-without it that step is skipped. A full run rebuilds every tracked font and
-page byte for byte, so `git status` afterwards shows nothing.
+(Safari, native apps) and WebKit checks. The treebank scores need data that
+isn't in the repository (`german/fetch_ud.sh german/data`, `french/genders/fetch_data.sh
+french/data`); without it they are skipped. A full run rebuilds every
+tracked font and page byte for byte, so `git status` afterwards shows nothing.
 
 ## Layout
 
@@ -363,7 +363,7 @@ page byte for byte, so `git status` afterwards shows nothing.
 | `markdown/` | the GitHub Flavored Markdown font: model, compiler, verification, demo |
 | `math/` | the math fonts, LaTeX and the relaxed notation: layout models, passes with a simulator, compiler, verification, demos |
 | `english/` | the English pronunciation-hint font: aligner, lexicon, compiler, verification, demo, review sheet; and `english/syllables/` |
-| `french/` | the French pronunciation-hint font, with liaison: aligner, lexicon, compiler, verification, demo |
+| `french/` | the French pronunciation-hint font, with liaison: aligner, lexicon, compiler, verification, demo; `french/genders/`, French noun genders |
 | `markers/` | invisible reading markers for noun/verb pairs, and a spaCy script that adds them |
 | `extension/` | a browser extension that draws web pages in the learner fonts, with its Chromium and Firefox test |
 | `docs/images/` | the screenshots above, of the demo pages in WebKit |
@@ -415,7 +415,7 @@ The project's own code and documentation are under the MIT License
   (`english/lexicon/CMUDICT-LICENSE.txt`); words chosen by wordfreq's
   frequency ranking (data CC BY-SA 4.0); the noun/verb pair list is taken from
   Wikipedia's "Initial-stress-derived noun" (CC BY-SA 4.0).
-- **French lexicon** (`french/lexicon/`): derived from Lexique 3.83 and, for
-  h aspiré, French Wiktionary, both CC BY-SA 4.0, so sharing the French font
-  also takes attribution and CC BY-SA 4.0 (see
-  [french/README.md](french/README.md#licenses)).
+- **French lexicons** (`french/lexicon/`, `french/genders/lexicon/`): from
+  Lexique 3.83, and French Wiktionary for h aspiré or UD French GSD for
+  genders, all CC BY-SA 4.0, so sharing a French font also takes attribution
+  and CC BY-SA 4.0 ([french/](french/README.md#licenses), [genders](french/genders/README.md#data-and-licenses)).

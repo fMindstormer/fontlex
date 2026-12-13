@@ -2,14 +2,14 @@
 # Build everything and run every check this machine can run.
 #   ./check.sh                    # every section
 #   ./check.sh markdown german    # some: unit python javascript german syllables markdown math english
-#                                 #       english-syllables french extension theory
+#                                 #       english-syllables french french-genders extension theory
 #   PYTHON=... to pick the interpreter, N=... random cases
 set -e
 cd "$(dirname "$0")"
 PY=${PYTHON:-python3}
 N=${N:-20000}
 BASE=fonts/JetBrainsMono-Regular.ttf
-SECTIONS="unit python javascript german syllables markdown math english english-syllables french extension theory"
+SECTIONS="unit python javascript german syllables markdown math english english-syllables french french-genders extension theory"
 want=${*:-$SECTIONS}
 for s in $want; do
     case " $SECTIONS " in *" $s "*) ;; *) echo "unknown section: $s (sections: $SECTIONS)" >&2; exit 2 ;; esac
@@ -163,6 +163,37 @@ if wants french; then
     if [ $macos = yes ]; then
         echo "== french: demo hint switches in WebKit"
         "$PY" demo/check_switches.py french/demo.html
+    fi
+fi
+
+if wants french-genders; then
+    echo "== french genders: compile"
+    "$PY" french/genders/gfont.py --base fonts/NotoSans-Regular.ttf --out build > /dev/null
+    echo "== french genders: test ($shapers)"
+    "$PY" french/genders/verify.py build/Fontlex-French-Genders.ttf $shapers --corpus french/genders/sample.txt
+    data=french/data
+    if [ -f $data/lexique/Lexique383.tsv ] && [ -f $data/gsd/fr_gsd-ud-test.conllu ] && [ -f $data/pud/fr_pud-ud-test.conllu ]; then
+        echo "== french genders: the lists, learned again"
+        tmp=$(mktemp -d)
+        "$PY" -I french/genders/learn.py $data/lexique/Lexique383.tsv $data/gsd/fr_gsd-ud-train.conllu --out "$tmp"
+        diff -q "$tmp/words.tsv" french/genders/lexicon/words.tsv
+        diff -q "$tmp/context.tsv" french/genders/lexicon/context.tsv
+        rm -r "$tmp"
+        for shaper in $shapers; do
+            [ $shaper = --shaper ] && continue
+            echo "== french genders: treebank scores ($shaper)"
+            out=; [ $shaper = harfbuzz ] && out="--out french/genders/scores.tsv"
+            "$PY" french/genders/evaluate.py build/Fontlex-French-Genders.ttf $data/gsd/fr_gsd-ud-test.conllu \
+                $data/pud/fr_pud-ud-test.conllu --shaper $shaper $out
+        done
+    else
+        echo "(French gender lists and treebank scores skipped: run french/genders/fetch_data.sh french/data)"
+    fi
+    echo "== french genders: demo page"
+    "$PY" french/genders/build_page.py --font build/Fontlex-French-Genders.ttf --out french/genders/demo.html > /dev/null
+    if [ $macos = yes ]; then
+        echo "== french genders: demo palettes in WebKit"
+        "$PY" demo/check_webkit.py french/genders/palette.yaml french/genders/demo.html
     fi
 fi
 

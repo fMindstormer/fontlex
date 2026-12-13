@@ -1,0 +1,81 @@
+# The words gfont.py reads right before a noun, with one space between
+# (l' with none): the determiners whose gender shows (m, f), mon/ton/son
+# (masculine before a consonant, gender hidden before a vowel or h: mon amie),
+# those that hide the gender (hide); the subjects that make le, la, les, l'
+# and leur after them a pronoun (subject: il la porte); and elisions after
+# which un and une are pronouns (pronoun: l'un est, quelqu'un est). Not quel
+# and quelle: they come before est more often than before a noun.
+le	m
+un	m
+ce	m
+cet	m
+du	m
+au	m
+aucun	m
+certains	m
+la	f
+une	f
+cette	f
+ma	f
+ta	f
+sa	f
+aucune	f
+certaines	f
+mon	poss
+ton	poss
+son	poss
+l'	hide
+les	hide
+des	hide
+aux	hide
+ces	hide
+mes	hide
+tes	hide
+ses	hide
+nos	hide
+vos	hide
+notre	hide
+votre	hide
+leur	hide
+leurs	hide
+chaque	hide
+plusieurs	hide
+quelques	hide
+deux	hide
+trois	hide
+quatre	hide
+cinq	hide
+six	hide
+sept	hide
+huit	hide
+neuf	hide
+dix	hide
+onze	hide
+douze	hide
+treize	hide
+quatorze	hide
+quinze	hide
+seize	hide
+vingt	hide
+trente	hide
+quarante	hide
+cinquante	hide
+soixante	hide
+cent	hide
+cents	hide
+mille	hide
+je	subject
+tu	subject
+il	subject
+elle	subject
+on	subject
+nous	subject
+vous	subject
+ils	subject
+elles	subject
+ne	subject
+qui	subject
+l'un	pronoun
+l'une	pronoun
+quelqu'un	pronoun
+quelqu'une	pronoun

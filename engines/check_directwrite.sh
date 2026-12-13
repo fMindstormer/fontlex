@@ -25,6 +25,7 @@ run "relaxed math" "$PY" math/verify.py build/Fontlex-RelaxedMath.ttf --relaxed 
 run "english" "$PY" english/verify.py build/Fontlex-English.ttf $S \
     --corpus README.md specs/README.md markdown/README.md theory/README.md
 run "french" "$PY" french/verify.py build/Fontlex-French.ttf $S --corpus french/sample.txt
+run "french genders" "$PY" french/genders/verify.py build/Fontlex-French-Genders.ttf $S --corpus french/genders/sample.txt
 # last: DirectWrite takes far longer on these than on the others
 for font in build/Fontlex-Markdown.ttf build/Fontlex-MarkdownSans.ttf; do
     run "markdown: $font" "$PY" markdown/verify.py $font $S --n "$N" \
