@@ -86,9 +86,14 @@ line out as wide as HarfBuzz's advances: whatever follows on the line goes
 by that width. Results on its 563 lines:
 
 - **Chromium 139 and Firefox 160, on Linux and on Windows** (CI's Browsers
-  workflow), **and Chrome 158:** 561 of 563. The other two, `\vec{αβ}` and
-  `\vec{ΥϖB}`, mix Greek and Latin letters inside a construct, which these
-  browsers shape as two runs.
+  workflow), **Chrome 158, and Chrome 159 and Firefox 162 and 163** (the
+  Canary workflow, December 2026): 561 of 563. The other two, `\vec{αβ}`
+  and `\vec{ΥϖB}`, mix Greek and Latin letters inside a construct, which
+  these browsers shape as two runs.
+- **Chrome 160** (beta in December 2026): 558. Its HarfBuzz runs out of
+  its shaping budget on 3 more, `\frac{1}{\vec{AB}}`,
+  `\frac{\vec{AB}}{\vec{CD}}` and `\frac{1}{\left(x\right)^2}`, and
+  stops applying lookups (Relaxed Math, below).
 - **WebKit (macOS 27):** Playwright's build of WebKit 27.2 draws 562 of 563
   the same, Greek letters included. The other is an empty
   `\overrightarrow{}`, an arrowhead that takes no room, which WebKit
@@ -249,12 +254,13 @@ the same checks every Wednesday in the newest Chrome and Firefox, stable
 and beta, on Linux and Windows (Chrome's headless shell, in slices), and
 the extension's test in both: a new browser's shaping should show up
 there before users meet it, as Chrome 158's and Firefox 158's did only
-in a local check (below). `compare --summary` lists in the job summary
-every line that differs and whether it is a known difference: a line that
-mixes Greek and Latin letters, or one at HarfBuzz's width with a pixel or
-two off where two outlines nearly touch and the browser's antialiasing
-fills the gap the outlines leave white (one Relaxed Math line, in Chrome
-158 and 159 on Linux). A job fails only on others.
+in a local check, and as Chrome 160's did in its first run (below).
+`compare --summary` lists in the job summary every line that differs and
+whether it is a known difference: a line that mixes Greek and Latin
+letters, or one at HarfBuzz's width with a pixel or two off where two
+outlines nearly touch and the browser's antialiasing fills the gap the
+outlines leave white (one Relaxed Math line, in Chrome 158 and 159 on
+Linux). A job fails only on others.
 
 ## Known limits
 
@@ -402,9 +408,27 @@ By screenshot, as for Fontlex Math:
   3 with a space inside; without it, 78 of 388 weren't, and Safari's
   WebKit left the ends of 2 long lines unpainted. Typing key by key ends
   as setting the text at once does.
-- **Chromium 139 and Firefox 160, on Linux and on Windows:** 368 of 393.
-  The other 25 mix Greek and Latin letters inside a construct. Typing key
-  by key ends as setting the text at once does.
+- **Chromium 139 and Firefox 160, on Linux and on Windows, and Chrome 159
+  and Firefox 162 and 163** (the Canary workflow, December 2026): 368 of
+  393 (Chrome 159 on Linux one more a pixel apart, antialiasing). The other
+  25 mix Greek and Latin letters inside a construct. Typing key by key
+  ends as setting the text at once does.
+- **Chrome 160** (beta in December 2026): 337 of 393, and the 25 mixing
+  Greek and Latin. Its HarfBuzz, a snapshot between 15.1.0 and 15.2.0,
+  charges each lookup pass and each glyph a context skips over to the
+  buffer's budget of operations (4,096 per character, at least 65,536),
+  and stops applying lookups once it is spent. The other 31 lines spend it
+  and stay text or half laid out, `x=(-b+-sqrt(b^2-4ac))/(2a)`,
+  `sqrt(sqrt(sqrt(x)))` and `vec(AB)/vec(CD)` among them. Most of it goes
+  to chaining lookups that skip base glyphs and all but a few marks, so
+  each match walks the whole construct, and a line that is one construct
+  runs out first: in the quadratic formula, lookup 1,393 spends the last
+  11,458 of 106,496. The lines that fit spend 42% of it in the middle and
+  up to 97% (in Chrome 159's HarfBuzz, 9% and 18%). HarfBuzz 15.2.0 gives
+  65,536 per character, at least 524,288, and charges a skipped glyph 1/32
+  ([harfbuzz/harfbuzz#6664](https://github.com/harfbuzz/harfbuzz/pull/6664)):
+  every line then spends at most 2.2% of it. Chrome 161's dev and canary
+  builds still had the snapshot.
 - **Chrome 158 and Firefox 158:** their HarfBuzz (14.5) mixes up glyph ids
   32,768 apart in a coverage cache, fixed in 14.6.0, and 0.5.0's font drew
   32 and 36 more lines wrong there (1,565 of 5,087 `verify.py` lines in
