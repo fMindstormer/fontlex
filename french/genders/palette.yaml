@@ -1,0 +1,6 @@
+# The colors of Fontlex French Genders: Fontlex German's blue for masculine
+# and red for feminine. gfont.py reads them; demo/check_webkit.py checks the
+# demo page's palettes against them.
+themes:
+  light: {masc: "#1F5FBF", fem: "#C2272D"}
+  dark: {masc: "#6FA8FF", fem: "#FF7B7B"}

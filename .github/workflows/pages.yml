@@ -24,6 +24,7 @@ jobs:
           cp english/demo.html site/english.html
           cp english/syllables/demo.html site/english-syllables.html
           cp french/demo.html site/french.html
+          cp french/genders/demo.html site/french-genders.html
       - uses: actions/upload-pages-artifact@v5
         with: { path: site }
       - id: deployment

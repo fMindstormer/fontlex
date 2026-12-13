@@ -51,7 +51,8 @@ GROUPS = [
     (["Fontlex-Markdown", "Fontlex-MarkdownSans"],
      "GitHub Flavored Markdown, line by line, monospaced and proportional"),
     (["Fontlex-Python", "Fontlex-JavaScript"], "syntax highlighting"),
-    (["Fontlex-German", "Fontlex-German-Syllables"], "German noun genders, and syllables for learning to read"),
+    (["Fontlex-German", "Fontlex-French-Genders", "Fontlex-German-Syllables"],
+     "German and French noun genders, and German syllables for learning to read"),
 ]
 CI = ("Checks", "Browsers", "DirectWrite")
 
