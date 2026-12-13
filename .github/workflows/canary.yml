@@ -1,0 +1,86 @@
+name: Canary
+# The Browsers workflow's checks in the newest Chrome and Firefox, stable and beta, on Linux and
+# Windows, weekly: Browsers pins Chromium 139 and Firefox 160, and a browser's new shaping should
+# show up here before users meet it. Chrome 158 and Firefox 158 drew Relaxed Math wrong
+# (harfbuzz/harfbuzz#6320), which only a local check found.
+# A report, not a gate: the job summary lists every line that differs, against the known
+# differences (math/README.md), and a job fails only on others.
+on:
+  schedule: [{ cron: "23 6 * * 3" }]     # Wednesdays, the day after Chrome's and Firefox's releases
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  newest:
+    name: ${{ matrix.channel }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]   # Playwright 1.54 has no Chromium for Ubuntu 26.04
+        channel: [stable, beta]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env: { CHANNEL: "${{ matrix.channel }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v7
+        with: { node-version: "24" }
+      - name: Install the channel's Chrome and Firefox
+        run: |
+          pip install -r requirements.txt pillow==13.0.0
+          npm install --no-save playwright-core@1.54.2 puppeteer-core@25.15.0 @puppeteer/browsers@3.2.5
+          if [ "$RUNNER_OS" = Linux ]; then npx playwright-core install-deps chromium; fi
+          # Chrome's headless shell for the math pages (Chrome for Testing 158 can't screenshot
+          # Fontlex Math's widest pages), Chrome for Testing for the extension (the shell loads none)
+          get() { npx @puppeteer/browsers install "$1@$CHANNEL" --path "$RUNNER_TEMP/browsers" --format "{{buildId}} {{path}}"; }
+          read -r shell chromium <<< "$(get chrome-headless-shell)"
+          read -r chrome chrome_path <<< "$(get chrome)"
+          read -r firefox firefox_path <<< "$(get firefox)"
+          # a failed download stops here, not as a missing browser in a later step
+          for b in "$chromium" "$chrome_path" "$firefox_path"; do test -f "$b" || { echo "::error::no browser at '$b'"; exit 1; }; done
+          { echo "CHROMIUM=$chromium"; echo "CHROME=$chrome_path"; echo "FIREFOX=$firefox_path"; } >> "$GITHUB_ENV"
+          echo "::notice title=$CHANNEL, $RUNNER_OS::Chrome $chrome (headless shell $shell), Firefox ${firefox#*_}"
+          echo "## Chrome $chrome and Firefox ${firefox#*_} ($CHANNEL, $RUNNER_OS)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fontlex Math and Fontlex Relaxed Math, in Chrome and Firefox
+        env: { SLICE: "4000" }    # in a window as wide as Fontlex Math's widest page, Chrome 158 misdraws lines
+        run: |
+          status=0
+          for font in latex relaxed; do
+            out="$RUNNER_TEMP/math/$font"
+            python math/browsers.py pages "$out" $([ $font = relaxed ] && echo --relaxed) --n 300
+            for browser in chromium firefox; do
+              echo "== $font, $browser"
+              if ! node math/browsers.mjs "$out" $browser; then
+                echo "### $font in $browser: no screenshots (see the log)" >> "$GITHUB_STEP_SUMMARY"
+                status=1
+              elif ! python math/browsers.py compare "$out" $browser --summary "$GITHUB_STEP_SUMMARY"; then
+                status=1
+              fi
+            done
+          done
+          exit $status
+      - name: The extension, in Chrome and Firefox
+        if: ${{ !cancelled() }}
+        run: |
+          python extension/package.py > /dev/null
+          status=0
+          for browser in chromium firefox; do
+            if CHROMIUM="$CHROME" node extension/test_extension.mjs $browser | tee "$RUNNER_TEMP/extension.txt"; then
+              echo "### The extension in $browser: every check passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              { echo "### The extension in $browser: checks failed"; echo
+                grep -v "^ok " "$RUNNER_TEMP/extension.txt" | sed 's/^/    /'; echo; } >> "$GITHUB_STEP_SUMMARY"
+              status=1
+            fi
+          done
+          exit $status
+      - name: Keep the lines that differ
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: canary-${{ matrix.channel }}-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/math/*/diffs/
+            ${{ runner.temp }}/math/*/type.*.png

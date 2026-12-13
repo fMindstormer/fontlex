@@ -244,6 +244,15 @@ Browsers workflow runs it in Chromium and Firefox on Linux and Windows:
     SLICE=4000 node math/browsers.mjs /tmp/m chromium     # Chrome 158: wide pages in slices
     python math/browsers.py compare /tmp/m chromium
 
+Browsers pins Chromium 139 and Firefox 160, so CI's Canary workflow runs
+the same checks every Wednesday in the newest Chrome and Firefox, stable
+and beta, on Linux and Windows (Chrome's headless shell, in slices), and
+the extension's test in both: a new browser's shaping should show up
+there before users meet it, as Chrome 158's and Firefox 158's did only
+in a local check (below). `compare --summary` lists in the job summary
+every line that differs and whether it is a known difference (lines that
+mix Greek and Latin letters); a job fails only on others.
+
 ## Known limits
 
 - The limits above. More depth, more fractions or longer constructs mean
