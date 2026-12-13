@@ -46,20 +46,36 @@ import program as P
 import relaxed as R
 
 BASE = os.path.join(HERE, "..", "fonts", "JetBrainsMono-Regular.ttf")
-FINAL = {"glyph", "radical", "space", "hid", "root", "qbase", "fendbase", "adv", "dx", "dy", "dxy",
+FINAL = {"glyph", "acc", "radical", "delim", "space", "hid", "root", "qbase", "fendbase", "adv", "dx", "dy", "dxy",
          "dx@root", "dx@fend", "at@base", "y", "ink", "paren", "_"}
 SLOT_INDEX = {t: i for i, t in enumerate(P.ORDER)}
 # Each accent's shape: a character of the base font, and its scale.
 ACCENT_SHAPES = {"h": (0x2C6, 1), "b": (0xAF, 1), "v": (0x2192, 0.5), "d": (0x2D9, 1), "e": (0xA8, 1),
                  "t": (0x2DC, 1)}
-ACCENT_GAP = 60          # between a character's top and its accent
+# A \\left or \\right delimiter's glyph: _delim<code><style><kind><b|m>
+DELIM_CODES = {"(": "p", ")": "q", "[": "b", "]": "d", "|": "v"}
 FILTER = 0x0010
 SKELETON = mp.SKELETON
+# Fontlex Math doesn't reuse a freed glyph that is in this many pool lookups
+# (Font.unused). 700 to 1,000 give 1,344 pool lookups, not 2,000, and leave
+# its reverse chaining lookups 11 KB to spare, not 1 KB (fontbuild.build_gsub).
+# 400 to 600 give 835 to 894, but its WOFF2 and shaping move by a few percent
+# from one cap to the next (which glyph a value gets changes the rules),
+# and 700 is the cap of these where neither grows: WOFF2 0.4% smaller,
+# shaping 2% faster (500: 1% smaller, 3% slower; 550: 3% larger and slower).
+POOL_CAP = 700
+# The relaxed notation's: fewer than the 844 that B's blank is in (every
+# Derive onto B maps it to that pass's values), so that no reused glyph makes
+# the pool larger. At 30 characters, 500 to 600 give 844 pool lookups and 700
+# gives 1,344; 300 gives 847, but leaves so many glyphs unused that the font
+# needs 1,000 more, and its WOFF2 is 5% larger.
+RELAXED_POOL_CAP = 550
 
 
 class Font:
-    def __init__(self, base):
-        chars = {chr(c) for c in range(0x21, 0x7F)} | set(L.SYMBOLS.values())
+    def __init__(self, base, relaxed=False):
+        chars = {chr(c) for c in range(0x21, 0x7F)} | \
+            set(R.CHARS if relaxed else list(L.SYMBOLS.values()) + list(L.DOUBLE_STRUCK.values()))
         self.chars = sorted(chars)
         f = TTFont(base, recalcTimestamp=False)
         opts = subset.Options()
@@ -91,8 +107,10 @@ class Font:
         self.inserts = {}        # virtual tokens before a character -> its glyph's number
         self.recycling = False   # reuse the glyphs of values no token holds any more
         self.keyed = False       # right-to-left passes on their values' keys (keyed_rtl)
+        self.pool_cap = None     # a freed glyph in this many pool lookups isn't reused (unused)
         self.free = []
         self.freed = 0
+        self.shown = {}          # a reused glyph's name -> the name of what it draws (reuse)
 
     # glyphs ------------------------------------------------------------------
 
@@ -106,10 +124,11 @@ class Font:
             return self.final_glyph(v)
         key = (family, v)
         name = self.names.get(key)
-        if name is None and self.free:
-            name = self.free.pop()
-            self.names[key] = name
-            self.value_of[name] = key
+        if name is None:
+            name = self.unused()
+            if name is not None:
+                self.names[key] = name
+                self.value_of[name] = key
         if name is None:
             name = f"_{family}{len(self.names) + self.freed}"
             self.b.empty(name, 0, gdef_class=3)
@@ -134,6 +153,24 @@ class Font:
             del self.value_of[name]
             self.free.append(name)
             self.freed += 1
+
+    def unused(self):
+        """A glyph to give a new use (recycle): the one freed last, passing
+        over any already in pool_cap pool lookups, or None.
+
+        The glyph freed last is the first reused, so one glyph is reused in
+        nearly every pass, and each of its lives maps it in pool lookups
+        (nested) anew, to other glyphs, where a pool lookup can map it to
+        only one. With no cap, it was in every pool lookup, and each new
+        mapping of it took a new one: Relaxed Math at 30 characters had
+        2,034 pool lookups of 2,601, too many for its reverse chaining
+        lookups to stay out of Extension ones (fontbuild.build_gsub), and
+        Fontlex Math 2,000 of 2,413, 1 KB from that."""
+        k = len(self.free) - 1
+        if self.pool_cap is not None:
+            while k >= 0 and len(self.pool_of.get(self.free[k], ())) >= self.pool_cap:
+                k -= 1
+        return self.free.pop(k) if k >= 0 else None
 
     def temp_glyph(self, i):
         """A transducer's i-th output, which the strip after it turns back
@@ -168,10 +205,34 @@ class Font:
         key = ("fin", v)
         if key in self.names:
             return self.names[key]
-        name = self.make_final(v)
+        name = self.reuse(self.make_final(v))
         self.names[key] = name
         self.anchor[name] = v
         return name
+
+    def reuse(self, name):
+        """A final glyph just made that is a mark with no advance takes the
+        id of a track glyph no token holds any more (recycle): the glyph
+        was never shown, and a mark it stays, so the lookups that ran while
+        it held a value and the ones after it can't tell its two lives
+        apart. It keeps the dead glyph's name, which the lookups made so far
+        use, until the font is written (named)."""
+        b = self.b
+        if not (self.recycling and b.order[-1] == name and b.classes.get(name) == 3
+                and b.metrics[name][0] == 0):
+            return name
+        slot = self.unused()
+        if slot is None:
+            return name
+        assert b.classes[slot] == 3 and b.metrics[slot][0] == 0 and b.glyphs[slot].numberOfContours == 0
+        b.order.pop()
+        del b.ids[name], b.classes[name]
+        b.glyphs[slot], b.metrics[slot] = b.glyphs.pop(name), b.metrics.pop(name)
+        self.shown[slot] = name
+        return slot
+
+    def top(self, ch):
+        return char_top(self.gs, self.cmap[ord(ch)])
 
     def accent(self, code):
         """An accent's glyph (ACCENT_SHAPES), centered on x = 0 with its
@@ -203,24 +264,33 @@ class Font:
         if k == "hid":
             return b.empty("_hid", 0, gdef_class=3)
         if k == "glyph":
-            _, ch, st, mode, *acc = v
+            _, ch, st, mode = v
+            if ch == " ":           # \\, : a blank of its own, not the space glyph
+                return b.empty(f"_thin{st}{mode}", L.WIDTH[st] if mode == "b" else 0,
+                               gdef_class=1 if mode == "b" else 3)
             base = self.cmap[ord(ch)]
-            if st == 0 and mode == "b" and not acc:
+            if st == 0 and mode == "b":
                 return base
             sc = L.SCALE[st]
             scale = (((sc, 0), (0, sc)),) if sc != 1 else ()
-            name = f"{base}.s{st}{mode}" + (f".a{acc[0]}" if acc else "")
-            parts = [(base, 0, 0) + scale]
-            if acc:
-                # the accent centered over the character, ACCENT_GAP above its top
-                bp = BoundsPen(self.gs)
-                self.gs[base].draw(bp)
-                top = bp.bounds[3] if bp.bounds else L.HEIGHT[0]
-                parts.append((self.accent(acc[0]), round(L.WIDTH[0] / 2 * sc), round((top + ACCENT_GAP) * sc)) + scale)
-            return b.composite(name, parts, L.WIDTH[st] if mode == "b" else 0, 1 if mode == "b" else 3)
+            return b.composite(f"{base}.s{st}{mode}", [(base, 0, 0) + scale], L.WIDTH[st] if mode == "b" else 0,
+                               1 if mode == "b" else 3)
+        if k == "acc":
+            # An accent over a character (assemble.accent), its center and
+            # bottom at x = 0, y = 0 in a chain, where it is attached to the
+            # character; in flow, where the pen is past the character, as
+            # far left as the character's center.
+            _, code, st, mode = v
+            sc = L.SCALE[st]
+            scale = (((sc, 0), (0, sc)),) if sc != 1 else ()
+            dx = L.accent_offset(0, st)[0] - L.WIDTH[st] if mode == "b" else 0
+            return b.composite(f"_acc{code}{st}{mode}", [(self.accent(code), dx, 0) + scale], 0, 3)
         if k == "radical":
             _, st, kind, mode = v
             return self.radical(f"_radical{st}{kind}{mode}", st, kind, mode)
+        if k == "delim":
+            _, ch, st, kind, mode = v
+            return self.delim(f"_delim{DELIM_CODES[ch]}{st}{kind}{mode}", ch, st, kind, mode)
         if k in ("root", "qbase"):
             return b.empty(f"_{k}", 0, gdef_class=1)
         if k == "fendbase":
@@ -410,6 +480,53 @@ class Font:
                 pen.lineTo(tuple(map(round, p)))
             pen.closePath()
         return self.b.add(name, pen.glyph(), w if mode == "b" else 0, 0, 1 if mode == "b" else 3)
+
+    def delim(self, name, ch, st, kind, mode):
+        """A \\left or \\right delimiter one character wide, reaching
+        layout.delim_reach above and below the axis: a parenthesis as
+        paren()'s crescent, a bracket, or a bar."""
+        w, sc = L.WIDTH[st], L.SCALE[st]
+        a, h = L.AXIS[st], L.delim_reach(st, kind)
+        lo, hi = a - h, a + h
+        mirror = ch in ")]"
+        tt = TTGlyphPen(None)
+        if ch in "()":
+            end, belly, th, tip = 0.76 * w, 0.3 * w, 74 * sc, 26 * sc
+
+            def control(e, b):
+                return (8 * b - 2 * e) / 6
+            outer = [(end, hi), (control(end, belly), a + 0.55 * h), (control(end, belly), a - 0.55 * h), (end, lo)]
+            inner = [(end + tip, lo), (control(end + tip, belly + th), a - 0.5 * h),
+                     (control(end + tip, belly + th), a + 0.5 * h), (end + tip, hi)]
+            if mirror:
+                outer, inner = ([(w - x, y) for x, y in c] for c in (outer, inner))
+            pts = outer + inner
+            if sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1])) > 0:
+                outer, inner = inner[::-1], outer[::-1]
+            outer, inner = ([(round(x), round(y)) for x, y in c] for c in (outer, inner))
+            pen = Cu2QuPen(tt, max_err=1)
+            pen.moveTo(outer[0])
+            pen.curveTo(*outer[1:])
+            pen.lineTo(inner[0])
+            pen.curveTo(*inner[1:])
+            pen.closePath()
+        else:
+            if ch == "|":
+                x0, x1 = 0.5 * w - 45 * sc, 0.5 * w + 45 * sc
+                pts = [(x0, lo), (x0, hi), (x1, hi), (x1, lo)]
+            else:
+                x0, x1, stem, arm = 0.36 * w, 0.74 * w, 76 * sc, 64 * sc
+                pts = [(x0, lo), (x0, hi), (x1, hi), (x1, hi - arm), (x0 + stem, hi - arm),
+                       (x0 + stem, lo + arm), (x1, lo + arm), (x1, lo)]
+            if mirror:
+                pts = [(w - x, y) for x, y in pts][::-1]
+            if sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1])) > 0:
+                pts.reverse()           # clockwise, as TrueType draws outer contours
+            tt.moveTo(tuple(map(round, pts[0])))
+            for p in pts[1:]:
+                tt.lineTo(tuple(map(round, p)))
+            tt.closePath()
+        return self.b.add(name, tt.glyph(), w if mode == "b" else 0, 0, 1 if mode == "b" else 3)
 
     def paren(self, name, side, st, kind, dx):
         """A binomial's parenthesis: a crescent in a box L.PAREN[st] wide,
@@ -853,13 +970,17 @@ def split(font, back_cd, ahead_cd, rules, extra, flag, sees):
     temp = {}
     for g, os in many.items():
         for h in range((len(os) + MANY - 1) // MANY):
-            temp[(g, h)] = font.temp_mark()
+            # dead track glyphs, where the font recycles them: the second
+            # step leaves none of these in the text
+            temp[(g, h)] = (font.recycling and font.unused()) or font.temp_mark()
     group = {(g, o): temp[(g, i // MANY)] for g, os in many.items() for i, o in enumerate(os)}
     first = [(b, a, {g: group.get((g, o), o) for g, o in m.items()}) for b, a, m in rules]
     second = [(b, a, {group[(g, o)]: o for g, o in m.items() if g in many}) for b, a, m in rules]
     font.chain(back_cd, ahead_cd, first + ([extra] if extra else []), flag, sees)
     ctx = set(back_cd) | set(ahead_cd)
     font.chain(back_cd, ahead_cd, [r for r in second if r[2]], flag, ctx | set(temp.values()))
+    if font.recycling:
+        font.free.extend(temp.values())
 
 
 def compile_context(font, p, J, SP):
@@ -1032,35 +1153,71 @@ def compile_insert(font, p, J, SP):
 def commands(font):
     """\\frac, \\sqrt and \\overline get their own backslash and letters; a symbol's
     backslash becomes the symbol's own glyph (until the final passes) and
-    its letters hide."""
+    its letters hide. The substitutions it calls are the passes' pool's
+    (Font.nested), not a lookup each: one for each symbol's backslash took
+    180."""
     b, cmap = font.b, font.cmap
     letters = {cmap[ord(c)] for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"}
     hid = font.glyph("G", ("hid",))
-    to_hid = font.pl.nested({g: hid for g in letters})
-    letter_of = {name: font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in name})
+    to_hid = font.nested({g: hid for g in letters})
+    letter_of = {name: font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in name})
                  for name in L.COMMANDS}
     # \\vec{AB}: over two or more letters and nothing else, a wide arrow's
     # letters (layout.wide_vecs)
     alpha = {cmap[ord(c)] for c in font.chars if L.is_letter(c)}
-    wide = font.pl.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.WIDE)) for c in "vec"})
+    wide = font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.WIDE)) for c in "vec"})
     lb, rb = {cmap[ord("{")]}, {cmap[ord("}")]}
-    names = list(L.COMMANDS) + list(L.SYMBOLS)
+    names = list(L.COMMANDS) + list(L.SYMBOLS) + list(L.OPERATORS)
     rules = []
     bs = cmap[ord("\\")]
+    bs_hid = font.nested({bs: hid})
+    # \\left( and \\right) first: a shorter name's rule (\\le followed by a
+    # letter) would stop them
+    left = [font.nested({cmap[ord(c)]: font.char_glyph(("g", c, "Ll"))}) for c in "left"]
+    for d in L.LEFT:
+        seq = [{bs}] + [{cmap[ord(c)]} for c in "left" + d]
+        rules.append(([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", "\\", "E"))}))] +
+                      [(k + 1, left[k]) for k in range(4)] +
+                      [(5, font.nested({cmap[ord(d)]: font.char_glyph(("g", d, "Eo"))}))]))
+    right = font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.RIGHT)) for c in "right" + L.RIGHT})
+    for d in L.RIGHT:
+        seq = [{bs}] + [{cmap[ord(c)]} for c in "right" + d]
+        rules.append(([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", "\\", "E" + d))}))] +
+                      [(k, right) for k in range(1, 7)]))
     for name in sorted(names, key=lambda n: -len(n)):
         seq = [{bs}] + [{cmap[ord(c)]} for c in name]
+        rules.append(([], seq, [letters], []))                  # a longer name: not this command
+        if name in L.OPERATORS:
+            # the backslash hides, and the first letter is a symbol two characters long
+            first = font.nested({cmap[ord(name[0])]: font.char_glyph(("g", name[0], "Y2"))})
+            rules.append(([], seq, [], [(0, bs_hid), (1, first)]))
+            continue
         if name in L.COMMANDS:
             head, letter = font.char_glyph(("g", "\\", P.HEADS[name])), letter_of[name]
         else:
             tag = f"Y{1 + len(name)}"
             head = font.char_glyph(("g", L.SYMBOLS[name], tag))
             letter = to_hid
-        first = font.pl.nested({bs: head})
-        rules.append(([], seq, [letters], []))                  # a longer name: not this command
+        first = font.nested({bs: head})
         if name == "vec":
             for n in range(L.MAX_CHARS, 1, -1):
                 rules.append(([], seq, [lb] + [alpha] * n + [rb], [(0, first)] + [(k, wide) for k in range(1, 4)]))
         rules.append(([], seq, [], [(0, first)] + [(k, letter) for k in range(1, len(seq))]))
+    for alias, name in L.ALIASES.items():                       # \\dfrac: \\frac's head and letters
+        seq = [{bs}] + [{cmap[ord(c)]} for c in alias]
+        letter = font.nested({cmap[ord(c)]: font.char_glyph(("g", c, P.LETTERS[name])) for c in alias})
+        rules[:0] = [([], seq, [letters], []),
+                     ([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", "\\", P.HEADS[name]))}))] +
+                      [(k, letter) for k in range(1, len(seq))])]
+    hid_all = font.nested({g: hid for g in letters | lb | rb})
+    for c, sym in L.DOUBLE_STRUCK.items():                      # \\mathbb{R}: a symbol, the rest hides
+        seq = [{bs}] + [{cmap[ord(x)]} for x in "mathbb{" + c + "}"]
+        rules.insert(0, ([], seq, [], [(0, font.nested({bs: font.char_glyph(("g", sym, "Y10"))}))] +
+                         [(k, hid_all) for k in range(1, 10)]))
+    for c, sym in L.ESCAPES.items():                            # \\{: a symbol, and the brace hides
+        g = cmap[ord(c)]
+        rules.append(([], [{bs}, {g}], [], [(0, font.nested({bs: font.char_glyph(("g", sym, "Y2"))})),
+                                            (1, font.nested({g: hid}))]))
     font.pl.add(fb.lookup(6, [font.pl.chain_rule(*r) for r in rules]))
 
 
@@ -1084,6 +1241,19 @@ def initial(font):
         add(("g", c, P.WIDE), (P.WIDE,))
     for name, ch in L.SYMBOLS.items():
         add(("g", ch, f"Y{1 + len(name)}"), ("Y", 1 + len(name)))
+    for ch in sorted({n[0] for n in L.OPERATORS} | set(L.ESCAPES.values())):
+        add(("g", ch, "Y2"), ("Y", 2))
+    for ch in L.DOUBLE_STRUCK.values():
+        add(("g", ch, "Y10"), ("Y", 10))
+    for alias, name in L.ALIASES.items():
+        for c in alias:
+            add(("g", c, P.LETTERS[name]), (P.LETTERS[name],))
+    for d in L.LEFT:                    # \\left('s ( opens a group, and \\right's backslash closes one
+        add(("g", d, "Eo"), ("O",))
+    for d in L.RIGHT:
+        add(("g", "\\", "E" + d), ("C",))
+    for c in sorted(set("right" + L.RIGHT)):
+        add(("g", c, P.RIGHT), (P.RIGHT,))
     mapping = {}
     for s, sets in J.items():
         for gv in sets["G"]:
@@ -1155,6 +1325,14 @@ def relaxed_initial(font):
 
 # GPOS --------------------------------------------------------------------------
 
+def char_top(gs, name):
+    """How high a glyph's outline reaches: its accent goes above
+    (layout.accent_offset)."""
+    bp = BoundsPen(gs)
+    gs[name].draw(bp)
+    return bp.bounds[3] if bp.bounds else L.HEIGHT[0]
+
+
 def anchor(x, y):
     return otl.buildAnchor(round(x), round(y))
 
@@ -1184,19 +1362,37 @@ def gpos(font):
 
     # heights in flow
     flow_bases = [g for g, v in finals.items()
-                  if (v[0] in ("glyph", "radical") and v[3] == "b") or v[0] in ("root", "qbase", "fendbase")]
+                  if (v[0] in ("glyph", "radical", "delim") and v[-1] == "b") or v[0] in ("root", "qbase", "fendbase")]
     ys = by_kind["y"]
-    fend_marks = set(by_kind["dx@fend"])    # placed, not attached: below
+    accents = by_kind["acc"]
+    flow_accents = {g for g, v in accents.items() if v[3] == "b"}
+    followers = set(by_kind["dx@fend"]) | flow_accents    # placed, not attached: below
     rules = []
     for g, v in sorted(ys.items()):
         single = lookup(1, [otl.buildSinglePosSubtable({x: otl.buildValue({"YPlacement": v[1]})
-                                                        for x in flow_bases + sorted(fend_marks)}, b.ids)],
+                                                        for x in flow_bases + sorted(followers)}, b.ids)],
                         nested=True)
         rules.append(chain_pos([set(flow_bases)], [{g}], [(0, single)], font))
-        if fend_marks:          # a fraction's end's mark follows its base's height
-            rules.append(chain_pos([fend_marks], [], [(0, single)], font, behind=[{g}]))
+        if followers:           # a fraction's end's mark, or an accent, follows its base's height
+            rules.append(chain_pos([followers], [], [(0, single)], font, behind=[{g}]))
     if rules:
-        lookup(8, rules, 0, set(ys) | set(flow_bases) | fend_marks)
+        lookup(8, rules, 0, set(ys) | set(flow_bases) | followers)
+    # An accent in flow, unattached, as a fraction's end's mark is (below):
+    # raised by as much as its character reaches (layout.accent_offset), a
+    # rule for each height that characters reach. Its glyph is drawn from
+    # where the pen is once past the character (Font.make_final).
+    by_top = defaultdict(set)
+    for g, v in finals.items():
+        if v[0] == "glyph" and v[3] == "b":
+            by_top[font.top(v[1])].add(g)
+    rules = []
+    for height, chars in sorted(by_top.items()) if flow_accents else ():
+        single = lookup(1, [otl.buildSinglePosSubtable(
+            {a: otl.buildValue({"YPlacement": L.accent_offset(height, accents[a][2])[1]}) for a in flow_accents},
+            b.ids)], nested=True)
+        rules.append(chain_pos([flow_accents], [], [(0, single)], font, behind=[chars]))
+    if rules:
+        lookup(8, rules, 0, flow_accents)
     # advances
     adv = {g: otl.buildValue({"XAdvance": v[1] * L.UNIT}) for g, v in by_kind["adv"].items()}
     adv.update({g: otl.buildValue({"XAdvance": 2 * v[1] * L.UNIT}) for g, v in by_kind["fendbase"].items()})
@@ -1239,7 +1435,7 @@ def gpos(font):
     # chains
     members = {}
     for g, v in finals.items():
-        if v[0] in ("glyph", "radical") and v[3] == "m":
+        if v[0] in ("glyph", "radical", "delim") and v[-1] == "m":
             members[g] = anchor(0, 0)
         elif v[0] == "dx":
             members[g] = anchor(-v[1] * L.UNIT, 0)
@@ -1262,6 +1458,13 @@ def gpos(font):
     if inks or parens:
         lookup(6, [mark_mark({g: (0, anchor(0, 0)) for g in list(inks) + list(parens)}, ink_parents, gid)], 0,
                set(inks) | set(parens) | set(movers))
+    # an accent in a chain, on its character, which comes first of the token's glyphs
+    chain_accents = {g for g, v in accents.items() if v[3] == "m"}
+    chain_chars = {g: {0: anchor(*L.accent_offset(font.top(v[1]), v[2]))} for g, v in finals.items()
+                   if v[0] == "glyph" and v[3] == "m"}
+    if chain_accents:
+        lookup(6, [mark_mark({g: (0, anchor(0, 0)) for g in chain_accents}, chain_chars, gid)], 0,
+               chain_accents | set(chain_chars))
     t = newTable("GPOS")
     t.table = ot.GPOS()
     t.table.Version = 0x00010000
@@ -1340,17 +1543,20 @@ def features_and_scripts(table, tag, indices):
 # assembling ---------------------------------------------------------------------
 
 def build(base=BASE, verbose=False, relaxed=False):
-    return build_font(Font(base), verbose, relaxed)
+    return build_font(Font(base, relaxed), verbose, relaxed)
 
 
 def build_font(font, verbose=False, relaxed=False):
     """relaxed: the relaxed notation's font (relaxed.py, front.py)."""
+    font.recycling = True
     if relaxed:
-        font.recycling = font.keyed = True
+        font.keyed = True
+        font.pool_cap = RELAXED_POOL_CAP
         relaxed_commands(font)
         J, SP = relaxed_initial(font)
         prog = front.front() + P.program(relaxed=True)
     else:
+        font.pool_cap = POOL_CAP
         commands(font)
         J, SP = initial(font)
         prog = P.program()
@@ -1410,7 +1616,23 @@ def finish(font, gsub, gp, gp_sets, family="Fontlex Math"):
     post.extraNames, post.mapping = [], {}
     import fontlex
     fontlex.set_family_name(f, family)
-    return f
+    fb.spread_aliases(f)       # before named(): the order is by the working names
+    return named(f, font.shown)
+
+
+def named(f, shown):
+    """The font with each reused glyph (Font.reuse) named for what it
+    draws, as verify.py reads it. Tables refer to glyphs by id, so only the
+    names change: the font is written and read back with the new glyph
+    order, and only `post` is compiled again."""
+    if not shown:
+        return f
+    data = io.BytesIO()
+    f.save(data)
+    data.seek(0)
+    g = TTFont(data, recalcTimestamp=False)      # tables are read when used: the rest are copied
+    g.setGlyphOrder([shown.get(n, n) for n in g.getGlyphOrder()])
+    return g
 
 
 def tuples(x):
@@ -1430,6 +1652,10 @@ class Placed:
         self.pl.first_set, self.pl.mark_sets = side["gsub_sets"], []
         self.pl.coverage = lambda glyphs: mp.Pipeline.coverage(self.pl, glyphs)
         self.pl.gid = self.b.gid
+        self.gs, self.cmap = font.getGlyphSet(), font.getBestCmap()
+
+    def top(self, ch):
+        return char_top(self.gs, self.cmap[ord(ch)])
 
 
 def rebuild_gpos(path):
@@ -1465,15 +1691,15 @@ def main():
     if args.gpos_only:
         f = rebuild_gpos(args.out)
     else:
-        font = Font(args.base)
+        font = Font(args.base, args.relaxed)
         f = build_font(font, verbose=True, relaxed=args.relaxed)
         if args.sidecar:
             json.dump({"gsub_sets": font.pl.first_set + len(font.pl.mark_sets),
-                       "finals": sorted([name, d] for name, d in font.anchor.items())},
+                       "finals": sorted([font.shown.get(name, name), d] for name, d in font.anchor.items())},
                       open(args.out + ".json", "w"))
-    plain = fb.reverse_chaining(f)[0]
     f.save(args.out)
-    if fb.reverse_chaining(TTFont(args.out, lazy=True))[0] < plain:
+    # (counted in the saved file: named() has saved the font once already, so f may hold wrapped ones too)
+    if fb.reverse_chaining(TTFont(args.out, lazy=True))[1]:
         sys.exit(f"{args.out}: saving put reverse chaining lookups inside Extension ones, which DirectWrite skips")
     f.flavor = "woff2"
     f.save(os.path.splitext(args.out)[0] + ".woff2")

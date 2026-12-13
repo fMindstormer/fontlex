@@ -41,10 +41,15 @@ where each state has a token type, plus optional word lists.
 5. Color. Each colored variant gets a COLR v0 record that paints the base
    outline with a CPAL palette entry, one palette per theme.
 
-6. The ruler (optional). After everything else, every glyph that isn't a
-   mark gets an empty mark after it, a slot, and two passes that see only
+6. The ruler (optional). After the lexer and words, every glyph that isn't
+   a mark gets an empty mark after it, a slot, and two passes that see only
    the slots count columns on them. A bar goes under every character past
    the spec's column.
+
+7. Brackets (optional), in two stylistic sets. Rounds of pairing up an
+   opener with the next closer of its kind, among brackets not yet paired,
+   then a pass that counts depth over the paired ones; ss01 colors them by
+   depth, ss02 marks the brackets left unpaired.
 
 Usage:
     python fontlex.py specs/python.yaml --base Font.ttf --out build/
@@ -57,6 +62,7 @@ import copy
 import json
 import re
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -65,7 +71,7 @@ from fontTools import subset
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables as ot
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
 
@@ -88,6 +94,11 @@ RULER_SUFFIX = ".ruler"    # a space past the ruler's column, underlined
 RULER_TOKEN = "ruler"      # the bar's color in the spec's themes
 RULER_COLOR = "#E0533D"
 RULER_RADIX = 10           # the ruler's first counter; the second counts its carries
+BRACKET_SUFFIX = ".bk_"    # a bracket drawn in a depth color (.bk_1, .bk_2, ...) or unmatched (.bk_x)
+BRACKET_PREFIX = "_bk"     # the bracket passes' temporary marks
+UNMATCHED = "x"
+# The stylistic sets that turn the bracket passes on, and the names apps show.
+BRACKET_SETS = {"depth": ("ss01", "Bracket pair colors"), "unmatched": ("ss02", "Unmatched brackets")}
 
 
 # --------------------------------------------------------------------------
@@ -113,6 +124,25 @@ def _expand_class(pattern: str) -> list[str]:
             chars.append(pattern[i])
             i += 1
     return chars
+
+
+@dataclass
+class Brackets:
+    """Brackets matched within a line, colored by depth and marked when
+    unmatched (see _add_brackets)."""
+    pairs: list[tuple[str, str]]             # (opener, closer)
+    depth: list[str]                         # tokens, cycled by nesting depth
+    unmatched: str | None                    # token of a bracket with no partner
+    rounds: int                              # pairs nested deeper than this read as unmatched
+    states: list[str] | None = None          # where brackets count (default: states without a token)
+
+    @property
+    def openers(self) -> str:
+        return "".join(o for o, _ in self.pairs)
+
+    @property
+    def closers(self) -> str:
+        return "".join(c for _, c in self.pairs)
 
 
 @dataclass
@@ -173,11 +203,20 @@ class Spec:
     syllables: "Syllables | None" = None
     # Mark every character past this column (0-based: the first one marked).
     ruler: int | None = None
+    brackets: Brackets | None = None
 
     # -- derived ---------------------------------------------------------
     @property
     def class_names(self) -> list[str]:
         return [n for n, _ in self.classes] + [OTHER]
+
+    @property
+    def bracket_states(self) -> list[str]:
+        """The states a bracket counts in: not strings or comments."""
+        b = self.brackets
+        if not b:
+            return []
+        return list(b.states) if b.states is not None else [s for s in self.states if not self.token(s)]
 
     def token(self, state: str) -> str | None:
         return self.states[state].get("token")
@@ -244,6 +283,8 @@ def load_spec(path: str | Path) -> Spec:
     )
     if raw.get("syllables"):
         spec.syllables = _load_syllables(raw["syllables"], base_dir, classes)
+    if raw.get("brackets"):
+        spec.brackets = _load_brackets(raw["brackets"])
     _validate(spec)
     return spec
 
@@ -274,6 +315,16 @@ def _validate(spec: Spec) -> None:
     if spec.ruler is not None and (not isinstance(spec.ruler, int) or isinstance(spec.ruler, bool)
                                    or spec.ruler < 1):
         raise SpecError("ruler must be a column number, 1 or more")
+    if spec.brackets:
+        b = spec.brackets
+        unknown = set(b.states or ()) - set(spec.states)
+        if unknown:
+            raise SpecError(f"brackets.states: unknown states {sorted(unknown)}")
+        chars = b.openers + b.closers
+        if len(set(chars)) != len(chars):
+            raise SpecError("brackets.pairs: a character is in two pairs")
+        if spec.syllables:
+            raise SpecError("brackets need a lexer, not syllables")
     if spec.word_sets:
         if spec.word_state not in spec.states:
             raise SpecError("words.state must name a state")
@@ -370,6 +421,29 @@ def _load_syllables(raw: dict, base_dir: Path, classes) -> Syllables:
             for c in sorted(chars):
                 add(f".{c}{MIN_LEVEL}" if side == "min_left" else f"{MIN_LEVEL}{c}.", side)
     return Syllables(letters=letters, patterns=patterns, colors=colors, alphabet=alphabet)
+
+
+def _load_brackets(raw) -> Brackets:
+    """`brackets: {pairs: ["()", ...], depth: [tokens], unmatched: token,
+    rounds: 16, states: [states]}`."""
+    if not isinstance(raw, dict):
+        raise SpecError("brackets must be a mapping")
+    for key in raw:
+        if key not in {"pairs", "depth", "unmatched", "rounds", "states"}:
+            raise SpecError(f"brackets: unknown key {key!r}")
+    pairs = [str(p) for p in raw.get("pairs") or []]
+    if not pairs or any(len(p) != 2 for p in pairs):
+        raise SpecError('brackets.pairs must list two-character pairs, like "()"')
+    depth = [str(t) for t in raw.get("depth") or []]
+    if not depth:
+        raise SpecError("brackets.depth must list at least one token")
+    rounds = raw.get("rounds", 16)
+    if not isinstance(rounds, int) or isinstance(rounds, bool) or rounds < 1:
+        raise SpecError("brackets.rounds must be 1 or more")
+    states = raw.get("states")
+    return Brackets(pairs=[(p[0], p[1]) for p in pairs], depth=depth,
+                    unmatched=str(raw["unmatched"]) if raw.get("unmatched") else None,
+                    rounds=rounds, states=[str(x) for x in states] if states is not None else None)
 
 
 def _load_examples(raw) -> list[tuple[str, list[str | None]]]:
@@ -495,6 +569,56 @@ class Model:
             i = j
         return sets
 
+    def brackets(self, text: str, missing: frozenset[int] = frozenset(),
+                 split: bool = False) -> list[int | str | None]:
+        """Per character: None unless it's a bracket that counts (in a state
+        that counts brackets, so not in a string or comment); else its
+        pair's nesting depth on the line, modulo the number of depth colors,
+        or UNMATCHED. Like the font, `rounds` rounds each pair up every
+        opener with the closer of its kind right after it, among the
+        brackets not paired yet; brackets still unpaired after them are
+        unmatched, so a pair nested deeper than `rounds` is too. Depth counts
+        the pairs around a pair, unmatched brackets aside. With `split`,
+        characters not in the font (or in `missing`) end the line, as a
+        fallback font starts a new run in Core Text."""
+        b = self.spec.brackets
+        out: list[int | str | None] = [None] * len(text)
+        if not b:
+            return out
+        counted = set(self.spec.bracket_states)
+        segments: list[list[int]] = [[]]
+        for i, (st, ws) in enumerate(self.lex(text, missing)):
+            if st is None:
+                if split:
+                    segments.append([])
+            elif ws is None and st in counted and text[i] in b.openers + b.closers:
+                segments[-1].append(i)
+        for view in segments:
+            matched = []
+            for _ in range(b.rounds):
+                rest, k = [], 0
+                while k < len(view):
+                    o = b.openers.find(text[view[k]])
+                    if o >= 0 and k + 1 < len(view) and text[view[k + 1]] == b.closers[o]:
+                        matched += view[k:k + 2]
+                        k += 2
+                    else:
+                        rest.append(view[k])
+                        k += 1
+                if len(rest) == len(view):
+                    break
+                view = rest
+            for i in view:
+                out[i] = UNMATCHED
+            depth = 0
+            for i in sorted(matched):
+                if text[i] in b.closers:
+                    depth -= 1
+                out[i] = depth % len(b.depth)
+                if text[i] in b.openers:
+                    depth += 1
+        return out
+
     def tokens(self, text: str) -> list[str | None]:
         """Per character, the token it is colored as: its word set if it is
         part of a listed word, else its state's token; None if no theme
@@ -537,6 +661,9 @@ def compile_font(spec: Spec, base_path: str | Path, unify_scripts: bool = False,
     if "glyf" not in font:
         raise SpecError("base font must be a TrueType (glyf) font")
     cmap = font.getBestCmap()
+    if (spec.ruler or spec.brackets) and ("GDEF" not in font or font["GDEF"].table.GlyphClassDef is None):
+        # Their passes tell glyphs apart by GDEF class.
+        _guess_gdef(font, cmap)
     model = Model(spec, cmap)
     delta = model.delta
     order = font.getGlyphOrder()
@@ -906,6 +1033,27 @@ def compile_font(spec: Spec, base_path: str | Path, unify_scripts: bool = False,
         fea_text += (f"\n# Then the ruler: a slot after every glyph that isn't a mark, columns counted\n"
                      f"# on the slots (units mod {RULER_RADIX}, then tens), and a bar under every\n"
                      f"# character from column {spec.ruler + 1} on (built after feaLib).\n")
+    brackets: dict[str, tuple[str, str, str]] = {}
+    bracket_glyphs = bracket_lookups = 0
+    if spec.brackets:
+        # The glyphs the lexer draws a bracket as, in the states it counts in.
+        lexed = []
+        for ch in spec.brackets.openers + spec.brackets.closers:
+            g = cmap.get(ord(ch))
+            if g in model.glyph_class:
+                for s in spec.bracket_states:
+                    lx = glyph_in(s, g) if s != spec.start or model.glyph_class[g] in entering[s] else None
+                    if lx:
+                        lexed.append((lx, g, ch))
+        n_glyphs, n_lookups = len(font.getGlyphOrder()), len(font["GSUB"].table.LookupList.Lookup)
+        brackets = _add_brackets(font, spec, lexed)
+        bracket_glyphs = len(font.getGlyphOrder()) - n_glyphs
+        n_lookups = bracket_lookups = len(font["GSUB"].table.LookupList.Lookup) - n_lookups
+        (depth_set, _), (unmatched_set, _) = BRACKET_SETS["depth"], BRACKET_SETS["unmatched"]
+        fea_text += (f"\n# Then the brackets ({n_lookups} lookups, built after feaLib): {depth_set} colors them\n"
+                     f"# by depth, {unmatched_set} marks the unmatched ones; {spec.brackets.rounds} rounds pair them up.\n")
+        for name, (lx, g, tok) in brackets.items():
+            glyphmap[name] = {**glyphmap.get(lx, {"base": g, "state": spec.start, "set": None}), "bracket": tok}
 
     # 3. Color.
     tokens: list[str] = []
@@ -919,9 +1067,12 @@ def compile_font(spec: Spec, base_path: str | Path, unify_scripts: bool = False,
     colored_tokens = [t for t in tokens if any(t in th for _, th in spec.themes)]
     if bars:
         colored_tokens.append(RULER_TOKEN)
+    for _, _, tok in brackets.values():
+        if tok not in colored_tokens:
+            colored_tokens.append(tok)
     color_glyphs = {}
     for name, info in glyphmap.items():
-        tok = info["set"] or spec.token(info["state"])
+        tok = info.get("bracket") or info["set"] or spec.token(info["state"])
         if tok in colored_tokens:
             color_glyphs[name] = [(info["base"], colored_tokens.index(tok))]
     for name in bars:
@@ -938,6 +1089,8 @@ def compile_font(spec: Spec, base_path: str | Path, unify_scripts: bool = False,
         font["COLR"] = buildCOLR(color_glyphs, version=0)
 
     set_family_name(font, spec.name)
+    if brackets:
+        _name_features(font, dict(BRACKET_SETS.values()))
 
     stats = {
         "states": len(spec.states),
@@ -955,6 +1108,8 @@ def compile_font(spec: Spec, base_path: str | Path, unify_scripts: bool = False,
         "tokens": colored_tokens,
         "layout_notes": layout_notes,
         "ruler": spec.ruler,
+        "bracket_glyphs": bracket_glyphs,
+        "bracket_lookups": bracket_lookups,
     }
     return Result(font, fea_text, glyphmap, stats)
 
@@ -1130,6 +1285,67 @@ def _chain_format1(font: TTFont, rules: list[tuple[list[str], str, int]]) -> lis
     return out
 
 
+def _guess_gdef(font: TTFont, cmap: dict[int, str]) -> None:
+    """Give a font without GDEF glyph classes the ones HarfBuzz guesses for
+    it: the glyphs of nonspacing marks are marks, every other glyph a base
+    glyph."""
+    if "GDEF" in font:
+        gdef = font["GDEF"]
+    else:
+        gdef = font["GDEF"] = newTable("GDEF")
+        gdef.table = ot.GDEF()
+        gdef.table.Version = 0x00010000
+        gdef.table.AttachList = gdef.table.LigCaretList = gdef.table.MarkAttachClassDef = None
+    marks = {g for c, g in cmap.items() if unicodedata.category(chr(c)) == "Mn"
+             and c not in (0x034F, *range(0x180B, 0x1810), *range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))}
+    gdef.table.GlyphClassDef = _classdef({g: 3 if g in marks else 1 for g in font.getGlyphOrder()})
+
+
+def _coverage(font: TTFont, glyphs) -> ot.Coverage:
+    cov = ot.Coverage()
+    cov.glyphs = sorted(set(glyphs), key=font.getGlyphID)
+    return cov
+
+
+def _mark_set(font: TTFont, glyphs) -> int:
+    """A new mark filtering set of these glyphs; returns its index."""
+    gdef = font["GDEF"].table
+    sets = getattr(gdef, "MarkGlyphSetsDef", None)     # GDEF 1.0 has none
+    if sets is None:
+        gdef.Version = max(gdef.Version, 0x00010002)    # 1.3 adds a VarStore: keep it
+        sets = gdef.MarkGlyphSetsDef = ot.MarkGlyphSetsDef()
+        sets.MarkSetTableFormat, sets.Coverage = 1, []
+    sets.Coverage.append(_coverage(font, glyphs))
+    sets.MarkSetCount = len(sets.Coverage)
+    return sets.MarkSetCount - 1
+
+
+def _add_lookup(font: TTFont, kind: int, subtables: list, flag: int = 0, marks: int | None = None) -> int:
+    """Append a GSUB lookup; returns its index."""
+    lookups = font["GSUB"].table.LookupList.Lookup
+    lk = ot.Lookup()
+    lk.LookupType, lk.LookupFlag, lk.SubTable = kind, flag, subtables
+    lk.SubTableCount = len(subtables)
+    if marks is not None:
+        lk.LookupFlag |= 0x0010
+        lk.MarkFilteringSet = marks
+    lookups.append(lk)
+    font["GSUB"].table.LookupList.LookupCount = len(lookups)
+    return len(lookups) - 1
+
+
+def _single(mapping: dict[str, str]) -> ot.SingleSubst:
+    st = ot.SingleSubst()
+    st.mapping = mapping
+    return st
+
+
+def _classdef(classes: dict[str, int]) -> ot.ClassDef:
+    cd = ot.ClassDef()
+    cd.classDefs = {g: c for g, c in classes.items() if c}
+    return cd
+
+
 def _add_ruler(font: TTFont, column: int, alias: dict[str, list[str]], cmap: dict[int, str]) -> list[str]:
     """Put a bar under every character from index `column` on (PEP 8's limit
     of 79 characters is column 79). Returns the glyphs that draw a bar.
@@ -1199,36 +1415,18 @@ def _add_ruler(font: TTFont, column: int, alias: dict[str, list[str]], cmap: dic
     gid = font.getGlyphID
 
     def coverage(glyphs):
-        cov = ot.Coverage()
-        cov.glyphs = sorted(set(glyphs), key=gid)
-        return cov
+        return _coverage(font, glyphs)
 
     def mark_set(glyphs):
-        sets = gdef.MarkGlyphSetsDef
-        if sets is None:
-            gdef.Version = 0x00010002
-            sets = gdef.MarkGlyphSetsDef = ot.MarkGlyphSetsDef()
-            sets.MarkSetTableFormat, sets.Coverage = 1, []
-        sets.Coverage.append(coverage(glyphs))
-        sets.MarkSetCount = len(sets.Coverage)
-        return sets.MarkSetCount - 1
+        return _mark_set(font, glyphs)
 
     lookups = font["GSUB"].table.LookupList.Lookup
 
     def add(kind, subtables, flag=0, marks=None):
-        lk = ot.Lookup()
-        lk.LookupType, lk.LookupFlag, lk.SubTable = kind, flag, subtables
-        lk.SubTableCount = len(subtables)
-        if marks is not None:
-            lk.LookupFlag |= 0x0010
-            lk.MarkFilteringSet = marks
-        lookups.append(lk)
-        return len(lookups) - 1
+        return _add_lookup(font, kind, subtables, flag, marks)
 
     def single(mapping):
-        st = ot.SingleSubst()
-        st.mapping = mapping
-        return add(1, [st])
+        return add(1, [_single(mapping)])
 
     def rule(back, inp, lookup):
         st = ot.ChainContextSubst()
@@ -1284,6 +1482,176 @@ def _add_ruler(font: TTFont, column: int, alias: dict[str, list[str]], cmap: dic
             fr.Feature.LookupCount = len(fr.Feature.LookupListIndex)
     font["GSUB"].table.LookupList.LookupCount = len(lookups)
     return [bar] + list(underlined.values())
+
+
+def _add_brackets(font: TTFont, spec: Spec, lexed: list[tuple[str, str, str]]) -> dict[str, tuple[str, str, str]]:
+    """Color brackets by nesting depth (stylistic set 1) and mark the ones
+    with no partner on the line (stylistic set 2). `lexed` lists the glyphs
+    the lexer draws a counted bracket as: (glyph, its base glyph, character).
+    Returns the glyphs it draws, each as (lexer glyph, base glyph, token).
+
+    Runs after every other lookup, the ruler's too, so whether a shaper
+    applies the stylistic sets' lookups in lookup order with calt's or after
+    them makes no difference. Each counted bracket becomes a temporary mark,
+    *unpaired*; the passes that pair brackets up skip base glyphs and see
+    only their own marks (a mark filtering set), so they see only brackets.
+    Each of `rounds` rounds pairs up every opener with the closer of its
+    kind right after it in that view, which then leave the view, so round k
+    pairs the brackets with k - 1 levels of pairs inside (theory/README.md,
+    Counting: peeling). Kinds come free: `(` next to `]` just doesn't pair. Brackets
+    still unpaired after the rounds have no partner on the line (or are
+    nested deeper than `rounds`), whether openers or closers: no
+    right-to-left pass is needed. Then one left-to-right pass over the
+    paired brackets counts their depth modulo the number of colors: each
+    keeps the count after it, which is all the next one needs, since paired
+    brackets nest properly. A last substitution draws them, as base glyphs
+    again.
+    """
+    b = spec.brackets
+    gdef = font["GDEF"].table
+    classes = gdef.GlyphClassDef.classDefs
+    # The passes skip base glyphs only if GDEF calls them base glyphs.
+    for g in font.getGlyphOrder():
+        classes.setdefault(g, 1)
+    k = len(b.depth)
+    blank = font.getBestCmap()[0x20]
+    temps, finals, drawn = [], [], {}
+    unpaired, paired, colored, final, red = {}, {}, {}, {}, {}
+    opener, kind = {}, {}
+    for lex, base, ch in lexed:
+        opener[lex] = ch in b.openers
+        kind[lex] = (b.openers + b.closers).index(ch) + 1    # openers 1.., then closers
+        unpaired[lex] = f"{BRACKET_PREFIX}u.{lex}"
+        paired[lex] = f"{BRACKET_PREFIX}p.{lex}"
+        temps += [unpaired[lex], paired[lex]]
+        for c in range(k):
+            colored[(lex, c)] = f"{BRACKET_PREFIX}{c + 1}.{lex}"
+            final[(lex, c)] = f"{lex}{BRACKET_SUFFIX}{c + 1}"
+            temps.append(colored[(lex, c)])
+            finals.append((final[(lex, c)], base))
+            drawn[final[(lex, c)]] = (lex, base, b.depth[c])
+        if b.unmatched:
+            red[lex] = f"{lex}{BRACKET_SUFFIX}{UNMATCHED}"
+            finals.append((red[lex], base))
+            drawn[red[lex]] = (lex, base, b.unmatched)
+    _add_glyphs(font, [(t, blank) for t in temps] + finals)
+    hmtx = font["hmtx"]
+    for t in temps:
+        hmtx[t] = (0, 0)
+        classes[t] = 3
+    aliases: dict[str, list[str]] = {}
+    for name, base in finals:
+        aliases.setdefault(base, []).append(name)
+    alias_layout(font, aliases)
+
+    skip_bases = 0x0002 | 0x0004
+    # Nested lookups first: a bracket paired, or given its color.
+    to_paired = _add_lookup(font, 1, [_single({unpaired[x]: paired[x] for x in unpaired})])
+    to_color = [_add_lookup(font, 1, [_single({paired[x]: colored[(x, c)] for x in paired})]) for c in range(k)]
+    enter = _add_lookup(font, 1, [_single(dict(unpaired))])
+    # One round: an opener and the next unpaired bracket, if it closes it.
+    kinds = {unpaired[x]: kind[x] for x in unpaired}
+    st = ot.ChainContextSubst()
+    st.Format = 2
+    st.Coverage = _coverage(font, [g for g, kind in kinds.items() if kind <= len(b.pairs)])
+    st.BacktrackClassDef, st.LookAheadClassDef = _classdef({}), _classdef({})
+    st.InputClassDef = _classdef(kinds)
+    st.ChainSubClassSet = [None]
+    for o in range(1, len(b.pairs) + 1):
+        r = ot.ChainSubClassRule()
+        r.Backtrack, r.BacktrackGlyphCount = [], 0
+        r.Input, r.InputGlyphCount = [o + len(b.pairs)], 2
+        r.LookAhead, r.LookAheadGlyphCount = [], 0
+        r.SubstLookupRecord = []
+        for pos in (0, 1):
+            rec = ot.SubstLookupRecord()
+            rec.SequenceIndex, rec.LookupListIndex = pos, to_paired
+            r.SubstLookupRecord.append(rec)
+        r.SubstCount = 2
+        cs = ot.ChainSubClassSet()
+        cs.ChainSubClassRule, cs.ChainSubClassRuleCount = [r], 1
+        st.ChainSubClassSet.append(cs)
+    st.ChainSubClassSetCount = len(st.ChainSubClassSet)
+    sees_unpaired = _mark_set(font, unpaired.values())
+    rounds = [_add_lookup(font, 6, [st], skip_bases, sees_unpaired) for _ in range(b.rounds)]
+    # Depth, among the paired brackets: an opener takes the count before it
+    # and adds one; a closer takes one less. Each colored bracket's
+    # backtrack class is the count after it, plus one.
+    after = {}
+    for (x, c), g in colored.items():
+        after[g] = ((c + 1) % k if opener[x] else c) + 1
+    inputs = {paired[x]: 1 if opener[x] else 2 for x in paired}
+    st = ot.ChainContextSubst()
+    st.Format = 2
+    st.Coverage = _coverage(font, inputs)
+    st.BacktrackClassDef, st.InputClassDef, st.LookAheadClassDef = _classdef(after), _classdef(inputs), _classdef({})
+    st.ChainSubClassSet = [None]
+    for side in (1, 2):          # openers, closers
+        cs = ot.ChainSubClassSet()
+        cs.ChainSubClassRule = []
+        for a in range(k):
+            color = a if side == 1 else (a - 1) % k
+            r = ot.ChainSubClassRule()
+            r.Backtrack, r.BacktrackGlyphCount = [a + 1], 1
+            r.Input, r.InputGlyphCount = [], 1
+            r.LookAhead, r.LookAheadGlyphCount = [], 0
+            rec = ot.SubstLookupRecord()
+            rec.SequenceIndex, rec.LookupListIndex = 0, to_color[color]
+            r.SubstLookupRecord, r.SubstCount = [rec], 1
+            cs.ChainSubClassRule.append(r)
+        if side == 1:      # the first paired bracket on the line
+            r = ot.ChainSubClassRule()
+            r.Backtrack, r.BacktrackGlyphCount = [], 0
+            r.Input, r.InputGlyphCount = [], 1
+            r.LookAhead, r.LookAheadGlyphCount = [], 0
+            rec = ot.SubstLookupRecord()
+            rec.SequenceIndex, rec.LookupListIndex = 0, to_color[0]
+            r.SubstLookupRecord, r.SubstCount = [rec], 1
+            cs.ChainSubClassRule.append(r)
+        cs.ChainSubClassRuleCount = len(cs.ChainSubClassRule)
+        st.ChainSubClassSet.append(cs)
+    st.ChainSubClassSetCount = len(st.ChainSubClassSet)
+    depth = _add_lookup(font, 6, [st], skip_bases, _mark_set(font, list(paired.values()) + list(colored.values())))
+    mark = [_add_lookup(font, 1, [_single({unpaired[x]: red[x] for x in red})])] if red else []
+    # Back to base glyphs: colored ones drawn in color, the rest as before.
+    back = {g: final[key] for key, g in colored.items()}
+    back.update({unpaired[x]: x for x in unpaired})
+    back.update({paired[x]: x for x in paired})
+    last = _add_lookup(font, 1, [_single(back)])
+    _add_features(font, {BRACKET_SETS["depth"][0]: [enter, *rounds, depth, last],
+                         BRACKET_SETS["unmatched"][0]: [enter, *rounds, *mark, last]})
+    return drawn
+
+
+def _add_features(font: TTFont, features: dict[str, list[int]]) -> None:
+    """Add GSUB features of these lookups to every script and language."""
+    table = font["GSUB"].table
+    records = table.FeatureList.FeatureRecord
+    new = []
+    for tag, indices in sorted(features.items()):
+        fr = ot.FeatureRecord()
+        fr.FeatureTag = tag
+        fr.Feature = ot.Feature()
+        fr.Feature.FeatureParams = None
+        fr.Feature.LookupListIndex = list(indices)
+        fr.Feature.LookupCount = len(indices)
+        records.append(fr)
+        new.append(len(records) - 1)
+    table.FeatureList.FeatureCount = len(records)
+    for sr in table.ScriptList.ScriptRecord:
+        for ls in [sr.Script.DefaultLangSys] + [r.LangSys for r in sr.Script.LangSysRecord]:
+            if ls is not None:
+                ls.FeatureIndex = list(ls.FeatureIndex) + new
+                ls.FeatureCount = len(ls.FeatureIndex)
+
+
+def _name_features(font: TTFont, names: dict[str, str]) -> None:
+    """Give stylistic sets the names apps show for them."""
+    for fr in font["GSUB"].table.FeatureList.FeatureRecord:
+        if fr.FeatureTag in names:
+            fr.Feature.FeatureParams = ot.FeatureParamsStylisticSet()
+            fr.Feature.FeatureParams.Version = 0
+            fr.Feature.FeatureParams.UINameID = font["name"].addName(names[fr.FeatureTag], minNameID=255)
 
 
 def _add_glyphs(font: TTFont, new_glyphs: list[tuple[str, str]]) -> None:

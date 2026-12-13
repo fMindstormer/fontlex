@@ -2,7 +2,8 @@
 
 A font that typesets a little LaTeX as you type it, in any text box:
 fractions, binomial coefficients, square roots, superscripts and
-subscripts, Greek letters and symbols. The text engine that lays out the letters does the layout. The
+subscripts, delimiters that grow, Greek letters, symbols and operator
+names. The text engine that lays out the letters does the layout. The
 characters stay exactly as typed, so copying them gives back the LaTeX, and
 with the font's `calt` feature off you see them all. `math/demo.html` is a
 page with the font in a text box.
@@ -12,9 +13,11 @@ plain text, `(a+b)/(c+d)` or `x^2`, and leaves ordinary text alone: see
 [the relaxed notation](#the-relaxed-notation) below, and
 `math/relaxed.html`.
 
-- `\frac{a}{b}`, with the numerator and denominator centered over a bar.
+- `\frac{a}{b}`, with the numerator and denominator centered over a bar
+  (`\dfrac` and `\tfrac` are the same).
 - `\binom{n}{k}`, n over k with no bar, between parentheses as tall as the
-  parts reach (taller when either part holds a fraction).
+  parts reach (taller when either part holds a fraction); `\dbinom` and
+  `\tbinom` are the same.
 - `\sqrt{x}`, with a sign as tall as its contents need (one height for
   text, one over superscripts, one over fractions) and an overbar.
 - `\overline{z}`, a bar over its contents at the height a root's overbar
@@ -29,18 +32,35 @@ plain text, `(a+b)/(c+d)` or `x^2`, and leaves ordinary text alone: see
   over them all, as `\overrightarrow`: `\vec{AB}`.
 - `x^2`, `x_1` and `x^{n+1}`, and both scripts at once, stacked over each
   other (`x_1^2` or `x^2_1`).
+- `\left(` … `\right)`, delimiters as tall as what they hold, with the
+  heights a root's sign has: the character itself around text, taller
+  around a superscript, as tall as a fraction around one. `(`, `[` and
+  `|` open, `)`, `]` and `|` close, in any pair: `\left[0,1\right)`.
 - Braces as groups: `{a+b}^2`.
-- `\alpha` … `\Omega`, operators and relations such as `\pm`, `\le`,
-  `\to`, `\infty` and `\sum`: the list is `SYMBOLS` in `layout.py`.
+- `\alpha` … `\Omega`, operators, relations, arrows and delimiters such
+  as `\pm`, `\le`, `\to`, `\infty`, `\sum`, `\oplus`, `\subseteq`,
+  `\mapsto`, `\langle`, `\lfloor` and `\{` (`\}`, `\|`), and
+  `\mathbb{R}` (N, Z, Q, C, P, E): the list is `SYMBOLS` in `layout.py`.
+  `\,`, `\:` and `\;` are a blank as wide as a character: `\int f\,dx`.
+- Operator names, `\sin`, `\cos`, `\log`, `\ln`, `\exp`, `\lim`,
+  `\max`, `\det` and the rest of `OPERATORS` in `layout.py`, drawn as their
+  letters. A script goes after the last one, as in LaTeX's inline style:
+  `\lim_{x\to0}`, `\sin^2x`. So do big operators' limits, `\sum_{i=1}^{n}`,
+  as LaTeX sets them inline (see the limits below).
 
 Constructs nest 3 deep, with at most 2 fractions (or binomials) inside one
-another and at most 24 characters in a construct that isn't inside
-another. Text inside a fraction or a script is set smaller, in three
-sizes. Anything incomplete (`\frac{a}{`), or past those limits, stays as
-its characters until it isn't, so a formula appears as you finish typing
-it. A space inside a construct also leaves it as characters: WebKit gives
+another and at most 30 characters in a construct that isn't inside
+another: the quadratic formula's `\frac{-b\pm\sqrt{b^2-4ac}}{2a}` is 30.
+`\left(` … `\right)` counts as a construct, up to `\right`'s backslash:
+`\left(\frac{a}{b}\right)` is 18 and `\sqrt{\left(\frac{a}{b}\right)}` 31.
+Text inside a fraction or a script is set smaller, in three sizes.
+Anything incomplete (`\frac{a}{`), or past those limits, stays as its
+characters until it isn't, so a formula appears as you finish typing it.
+A space inside a construct also leaves it as characters: WebKit gives
 every glyph of a space character a space's width, which would break the
-layout. Spaces between formulas are fine. Each line is read on its own.
+layout. Spaces between formulas are fine. In LaTeX a space ends a command
+name, as in `\sin x` or `2\pi r`; inside a construct, write `\sin\,x`
+(a blank, above) or `\sin(x)` instead. Each line is read on its own.
 
 ## Results
 
@@ -51,7 +71,7 @@ font unit.
 
 | Lines | Count | HarfBuzz 14.6.0 | Core Text (macOS 27) |
 |---|---:|---:|---:|
-| Edge cases (`samples.EDGES`: incomplete and broken input) | 100 | 100% | 100% |
+| Edge cases (`samples.EDGES`: incomplete and broken input, the limits) | 268 | 100% | 100% |
 | Random formulas, some mistyped | 20,000 | 100% | 100% |
 
 The passes themselves, run in Python by `program.py`, match the model on
@@ -61,31 +81,75 @@ In browsers I checked by screenshot. A page draws each line as text in the
 font and, in the same place, as the font's outlines placed where HarfBuzz
 places them. Two screenshots, one with each, are compared pixel by pixel
 with 2 px of tolerance at 100 px per em, where the layout's smallest step
-(30 units) is 3 px. Results on 340 lines:
+(30 units) is 3 px. `browsers.py` also checks that the browser lays each
+line out as wide as HarfBuzz's advances: whatever follows on the line goes
+by that width. Results on its 563 lines:
 
-- **Chrome 155:** the same on all of them (before `\overline`, the
-  accents and `\binom`).
-- **WebKit (macOS 27):** the same on all 235 lines narrow enough to
-  snapshot (before `\overline`, the accents and `\binom`).
-- **Chromium 139 and Firefox 160, on Linux and on Windows:** the same on
-  all of them (`browsers.py`, run by CI's Browsers workflow), and on 435 of
-  the 436 lines it checks now; the other, `\vec{αβ}`, mixes Greek and Latin
-  letters inside a construct, which these browsers shape as two runs.
+- **Chromium 139 and Firefox 160, on Linux and on Windows** (CI's Browsers
+  workflow), **and Chrome 158:** 561 of 563. The other two, `\vec{αβ}` and
+  `\vec{ΥϖB}`, mix Greek and Latin letters inside a construct, which these
+  browsers shape as two runs.
+- **WebKit (macOS 27):** Playwright's build of WebKit 27.2 draws 562 of 563
+  the same, Greek letters included. The other is an empty
+  `\overrightarrow{}`, an arrowhead that takes no room, which WebKit
+  doesn't draw. Safari's WebKit drew the 439 lines checked before 0.5.5 as
+  Playwright's did; it wasn't rechecked. With the lines placed otherwise,
+  Safari's WebKit once left unpainted the end of a line with a space inside
+  and the tops of `\binom{\binom{a}{b}}{c}`'s outer parentheses. With
+  `word-break: keep-all` every line is as wide as drawn but 18 with a space
+  inside and the 2 that mix Greek and Latin letters; without it, 203 of the
+  439 weren't (see the limits below).
+- **Chrome 155:** the same on the 340 lines checked before `\overline`, the
+  accents and `\binom`.
 
 Typing a formula into a text box key by key ends with the same pixels as
-setting the text at once, in all of these browsers but WebKit, which
-wasn't tried.
+setting the text at once, in all of these browsers (WebKit: Playwright's).
 
-The font has 64,916 glyphs, 1,674 substitution lookups (about 1,260 of
-them nested lookups shared by every pass, in 2,905 subtables) and 310
-positioning lookups. It is 9.1 MB as TrueType and 1.0 MB as WOFF2. The
-accents take about 12,600 of the glyphs: each character, in each size and
-in and out of a fraction, with each accent. `\binom` takes about 2,700:
-the passes' values for a binomial's own tokens, which differ from a
-fraction's. The wide arrow takes about 1,550. That leaves about 600 glyph
-ids of OpenType's 65,535, so Fontlex Math is at the limit of what it can
-add. Shaping takes about 0.3 ms per
-character in HarfBuzz (12 ms for a 40-character line).
+The font has 40,944 glyphs, 1,653 substitution lookups (1,344 of them
+nested lookups shared by every pass, in 3,225 subtables) and 426
+positioning lookups. It is 11.3 MB as TrueType and 1.37 MB as WOFF2. Most
+glyphs hold a value on a track for a while, and a glyph id goes on to
+another use once no token can hold its value (`Font.recycle`): a later
+value, a two-step pass's go-between (below), or, at the end, a glyph
+drawn as a mark with no advance, such as a character in a fraction
+(`Font.reuse`). Every glyph is a mark through all of it, so no lookup can
+tell one use from another. Without that the font had 64,916 glyphs with
+constructs of 24 characters, 600 short of OpenType's 65,535; with it,
+39,939, and the room went to 30. Accents had taken a glyph for each
+character, size and accent, 5,070 of them. As 30 marks of their own,
+placed by positioning, they leave the font 6,428 glyphs smaller (it had
+45,763), its WOFF2 4% smaller and its shaping 3% faster. Shaping takes
+about 0.23 ms per character in HarfBuzz (9 ms for a 40-character line), a
+third more than with 24. A freed glyph already in 700 nested lookups isn't
+reused (`Font.unused`): the glyph freed last is the first reused, so one
+glyph was in all 2,000 of them, and the reverse chaining lookups had 1 KB
+to spare before they would go inside extension lookups, which DirectWrite
+ignores them inside (see the relaxed notation below). Now they have 11 KB,
+and the font is 0.4% smaller as WOFF2 and shapes 2% faster.
+
+Since then the font has taken more LaTeX, measured an addition at a time
+(each against the build before it; the last column is how far the
+reverse chaining lookups could grow before saving would put them inside
+extension lookups, by a model of HarfBuzz's packer):
+
+| Addition | Glyphs | Substitution lookups | WOFF2 | Spare for reverse chaining |
+|---|---:|---:|---:|---:|
+| 0.5.4 | 39,359 | 1,757 | 1,281,132 | 11.7 KB |
+| 61 symbols, `\{` `\}` `\|`, 32 operator names | +895 | +100 | +20,644 (+1.6%) | 8.1 KB |
+| `\left(` … `\right)` | +546 | +14 | +78,872 (+6.1%) | 6.8 KB |
+| `\mathbb`, `\dfrac` and the like, `\,` | +144 | +22 | −1,800 | 6.3 KB |
+| The commands' substitutions in the shared pool | 0 | −240 | −12,760 | 10.1 KB |
+
+A character costs about five subtables, as every chaining rule that can
+see it holds it in a class definition, and a lookup for each symbol's
+backslash; those now go into the nested lookups shared by every pass
+(on 0.5.4's font alone that saves 104 lookups and 1.7 KB of the reverse
+chaining lookups' room). The delimiters cost their size in rules, not
+passes: they are told apart from a root's tokens in the passes a root's
+go through. Shaping in HarfBuzz, each line shaped in turn with this font
+and 0.5.4's on a busy machine, takes 6% longer on 0.5.4's test lines, and
+3% less on this version's, where a new command is one token or a few
+that 0.5.4 read as a character each; the delimiters alone took 4% longer.
 
 ## How it works
 
@@ -97,8 +161,13 @@ does the same with substitutions and positioning:
    tracks S, A, B and C. A pass reads and rewrites one track and sees, through
    mark filtering sets, only that track's glyphs. Commands are recognized
    first: `\frac` and `\sqrt` get their own glyphs, and a symbol's
-   backslash becomes the symbol (its letters are hidden).
-2. **Passes.** `program.py` holds 238 passes as Python functions, with a
+   backslash becomes the symbol (its letters are hidden). An operator
+   name's backslash hides and its first letter stands for both. `\left(`'s
+   parenthesis opens a group as a brace does and `\right`'s backslash
+   closes one, so the passes below see delimiters as braces: the group
+   is measured as a root's is, and learns its height as a root's sign
+   does, with no passes of its own.
+2. **Passes.** `program.py` holds 245 passes as Python functions, with a
    simulator that runs them on a line. They:
    - count brace depth, and decide what each brace opens (a numerator,
      denominator, root, script or group);
@@ -120,7 +189,10 @@ does the same with substitutions and positioning:
    attached to the one before it by a mark-to-mark chain. Movers between
    them (empty marks a fixed distance from the link before) carry the chain
    to the numerator, back over the bar, and down to the denominator. Bars
-   and overbars are pieces hung off the chain, in two lengths per rule.
+   and overbars are pieces hung off the chain, in two lengths per rule. An
+   accent is a mark of its own, one for each accent and size: in a fraction
+   it hangs off its character, and outside one it is placed from where the
+   pen is past the character, raised as high as the character reaches.
    `assemble.py` says what each token's glyphs are and emulates GPOS
    placing them, so the simulator checks the whole layout before any font
    is built.
@@ -168,13 +240,31 @@ Chromium and ffmpeg).
 Browsers workflow runs it in Chromium and Firefox on Linux and Windows:
 
     python math/browsers.py pages /tmp/m --relaxed        # pages of lines, text and outlines
-    node math/browsers.mjs /tmp/m chromium                # or firefox: screenshots
+    node math/browsers.mjs /tmp/m chromium                # or firefox, webkit: screenshots
+    SLICE=4000 node math/browsers.mjs /tmp/m chromium     # Chrome 158: wide pages in slices
     python math/browsers.py compare /tmp/m chromium
 
 ## Known limits
 
-- The limits above. More depth, more fractions or longer constructs would
-  mean more passes and more glyphs, and the lookup list is the budget.
+- The limits above. More depth, more fractions or longer constructs mean
+  more passes and more glyphs. 30 characters took 5,800 glyphs more than
+  24 did, 36 took 12,200 and 40 took 15,200, with a TrueType file twice
+  the size; at 32, neither HarfBuzz's nor fontTools' table packer could
+  lay out the substitution table. A third fraction inside two would
+  hardly fit anyway: `\frac{\frac{\frac{a}{b}}{c}}{d}` is 31 characters.
+- Big operators take their limits beside them: `\sum_{i=1}^{n}` is ∑
+  with i=1 and n stacked to its right, as LaTeX sets it inline, in a line
+  of text. Under and over the operator, as in a LaTeX display, the
+  operator and the limit below would have to learn the widest of the
+  three before they are placed: passes from right to left, as a
+  fraction's pads are, a reverse chaining lookup each at each depth, which
+  the 10 KB the font has left outside extension lookups (DirectWrite,
+  below) would hardly hold. `\sum_i^n`, with no braces, has no groups for
+  them to work on, either. Nor are big operators drawn larger.
+- Delimiters and a root's sign have three heights, so around a fraction
+  that holds another they are as tall as around one fraction, and the
+  inner fraction's numerator reaches past them. `\left.` (no delimiter),
+  `\left\{` and `\left\langle` aren't laid out.
 - In a fraction, the caret stays at the fraction's start while its glyphs
   are drawn where they belong, since they take no room of their own.
   Selecting part of a fraction highlights nothing visible.
@@ -186,11 +276,20 @@ Browsers workflow runs it in Chromium and Firefox on Linux and Windows:
 - Chrome shapes canvas text (`fillText`, `measureText`) word by word, so on
   a canvas a construct can't span a space. Text boxes and other page text
   are shaped whole.
+- WebKit draws a line shaped whole, but measures it in pieces, split where
+  it could break the line, as between `}` and `{`. Each piece shaped alone
+  is another formula, so the line is laid out at another width than it is
+  drawn: `\frac{a}{b}` as 9 characters wide. Whatever follows on the line
+  goes by that width, and ink past it can go unpainted. The caret doesn't:
+  WebKit draws it where the text ends. Set `word-break: keep-all`, as the
+  demo pages and the demo zip's stylesheet do, and WebKit measures whole
+  words. A space still splits a line, so where the font reads across one,
+  as in `\frac{a }{b}`, the width is off.
 - Native Windows apps shape text with DirectWrite, which ignores reverse
   chaining lookups inside extension lookups. The font's right-to-left
   passes are reverse chaining lookups, kept out of extension lookups, and
-  every line checked comes out as in HarfBuzz but one that mixes Greek and
-  Latin letters inside a construct, as in Chrome
+  566 of the 568 lines checked come out as in HarfBuzz; the other two mix
+  Greek and Latin letters inside a construct, as in Chrome
   ([engines/README.md](../engines/README.md)).
 
 ## The relaxed notation
@@ -274,7 +373,7 @@ anyway.
 
 | Lines | Count | HarfBuzz 14.6.0 | Core Text (macOS 27) |
 |---|---:|---:|---:|
-| Edge cases (`samples.RELAXED_EDGES`: incomplete input, prose) | 87 | 100% | 100% |
+| Edge cases (`samples.RELAXED_EDGES`: incomplete input, prose, the limits) | 92 | 100% | 100% |
 | Random formulas and words, some mistyped | 20,000 | 100% | 100% |
 
 The passes, run in Python, match `relaxed.py` on 100,000 more random lines.
@@ -283,26 +382,59 @@ By screenshot, as for Fontlex Math:
 - **Chrome 155:** 348 of 349 lines the same (before accents). The
   exception is a line that mixes Greek and Latin letters inside a construct
   (see below).
-- **WebKit:** the same on 322 of the 323 lines narrow enough to snapshot,
-  and 1 pixel apart on the other (before accents).
-- **Chromium 139 and Firefox 160, on Linux and on Windows:** 363 of 388.
+- **WebKit (macOS 27):** Playwright's build of WebKit 27.2 draws 389 of
+  393 the same, Greek letters included, and 4 lines (3 of them nested
+  fractions) 1 pixel apart. Safari's WebKit drew all 388 lines of the
+  font with constructs of 24 characters the same. With `word-break:
+  keep-all`, every line is as wide as drawn but 25 with Greek letters and
+  3 with a space inside; without it, 78 of 388 weren't, and Safari's
+  WebKit left the ends of 2 long lines unpainted. Typing key by key ends
+  as setting the text at once does.
+- **Chromium 139 and Firefox 160, on Linux and on Windows:** 368 of 393.
   The other 25 mix Greek and Latin letters inside a construct. Typing key
   by key ends as setting the text at once does.
-- **Firefox 158:** 36 more lines differ. Its HarfBuzz is 14.5.0; Firefox
-  160 (HarfBuzz 14.6.0) and later draw them as HarfBuzz does, so CI checks
-  Firefox 160.
+- **Chrome 158 and Firefox 158:** their HarfBuzz (14.5) mixes up glyph ids
+  32,768 apart in a coverage cache, fixed in 14.6.0, and 0.5.0's font drew
+  32 and 36 more lines wrong there (1,565 of 5,087 `verify.py` lines in
+  Chrome 158's HarfBuzz). The glyphs are now ordered around it
+  ([theory/README.md](../theory/README.md)): Chrome 158 draws 367 of 393
+  the same, one more 1 pixel apart and 25 mixing Greek and Latin, as
+  Chromium 139 (with constructs of 24 characters, 361 of 388, and 26
+  mixing them). No two of the font's glyph ids 32,768 apart can be mixed
+  up there; in Chrome 158's HarfBuzz, every `verify.py` line of 0.5.1's
+  font was right. Firefox 158 wasn't rechecked; CI checks Firefox 160.
 
-The font has 61,886 glyphs, 2,151 substitution lookups (1,584 of them
-nested, in 3,186 subtables) and 302 positioning lookups. It is 11.0 MB as
-TrueType and 1.5 MB as WOFF2. Its right-to-left passes run on the few kinds
-of value each tells apart (`keyed_rtl` in `mathfont.py`), so their reverse
+The font has 53,187 glyphs, 1,411 substitution lookups (844 of them
+nested, in 2,585 subtables) and 409 positioning lookups. It is 13.4 MB as
+TrueType and 1.76 MB as WOFF2. With constructs of 24 characters it had
+47,046 glyphs (61,886 before its drawn marks and two-step passes reused
+glyph ids, and 50,400 before its accents were marks of their own, as
+Fontlex Math's are), 2,217 substitution lookups and 345 positioning ones,
+11.1 MB and 1.56 MB. Its right-to-left passes run on the few kinds of
+value each tells apart (`keyed_rtl` in `mathfont.py`), so their reverse
 chaining lookups come to 40 KB, not 386 KB, and stay out of extension
-lookups, which DirectWrite ignores them inside. Shaping takes 0.34 ms per character in
-HarfBuzz.
+lookups, which DirectWrite ignores them inside. They fit only beside few
+other lookups and subtables: HarfBuzz's packer counts 8 bytes for each
+subtable inside an extension lookup, and each lookup's own table, and
+keeps lookups out of them only while that and theirs come to under
+64 KB. At 24 characters that left under 2 KB. At 30 it put 7 of the 51
+into extension lookups, as the nested ones had grown to 2,034 of 2,601:
+the glyph freed last is the first a new value takes, so one glyph was
+reused in nearly every pass, mapped in every nested lookup, each time to
+another glyph, and each new mapping of it took a new lookup. A freed
+glyph that is in 550 nested lookups already now goes unused
+(`Font.unused`), which leaves 844, as many as B's blank is mapped in
+(every pass deriving B maps it to that pass's values), and 5 KB to
+spare. Shaping takes 0.42 ms per character in HarfBuzz, 13% more than with
+constructs of 24 characters.
 
 ### Its limits
 
-- Fontlex Math's limits, and its caret and selection behavior.
+- Fontlex Math's limits, and its caret and selection behavior: at most
+  30 characters in a construct that isn't inside another. The notation
+  says the same in fewer (the quadratic formula's
+  `(-b+-sqrt(b^2-4ac))/(2a)` is 24), so it had 24 until its reverse
+  chaining lookups fit outside extension ones at 30 (above).
 - A space inside a construct leaves it as its characters: `(a + b)/2`
   stays text, `(a+b)/2` doesn't.
 - `a/b` on its own stays text (as `w/o` does); `(a)/(b)` or `x = a/b`
@@ -315,6 +447,6 @@ HarfBuzz.
   `hat(xy)` is x̂ŷ. The exception is `vec` over two or more letters, one
   arrow over them all, as LaTeX's `\overrightarrow`. For an accented
   letter with a script, write `hat(x)_1`; `hat(x_1)` stays text.
-- Native Windows apps (DirectWrite) lay out 372 of the 387 lines checked.
+- Native Windows apps (DirectWrite) lay out 375 of the 392 lines checked.
   The others mix Greek and Latin letters inside a construct, as in Chrome
   ([engines/README.md](../engines/README.md)).

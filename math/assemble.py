@@ -54,10 +54,13 @@ def final(t):
     """The token's glyphs, slot by slot: G (the character's own), S, A, B,
     C. The font finishes them in the order A, G, C, B, S, so each is made
     from the tracks still unfinished then: A and G may use any, C uses S, B
-    and C, B uses S and B, and S only itself.
+    and C, B uses S and B, and S only itself. An accent's glyph is on A or
+    C before then (accent()).
 
-    Glyphs: ("glyph", char, style, "b" or "m"[, accent]) a character (a
-    base glyph that advances, or a mark in a chain), with an accent over it; ("radical", style, kind, b/m);
+    Glyphs: ("glyph", char, style, "b" or "m") a character (a base glyph
+    that advances, or a mark in a chain); ("acc", code, style, b/m) an
+    accent over the character, on A in flow, C in a chain (accent(), which
+    program.finals adds); ("radical", style, kind, b/m);
     ("space",); ("hid",) nothing; movers ("dx", v), ("dy", w), ("dxy", v,
     w), links of a chain (v in 30s); ("dx@root", v), ("dx@fend", pad) and
     ("at@base",), marks on the glyph that starts or ends a fraction or ends
@@ -66,7 +69,8 @@ def final(t):
     flow; ("ink", band, direction, start, length, digit[, head]) a rule's
     piece, with a wide arrow's head at style `head`;
     ("paren", side, style, kind, dx) a binomial's parenthesis, dx 30s from
-    the glyph it hangs off, like ink. A binomial's end in flow has
+    the glyph it hangs off, like ink; ("delim", char, style, kind, b/m) a
+    \\left or \\right delimiter taller than the character (layout.delim_reach). A binomial's end in flow has
     ("dx@fend", pad, p): its parenthesis hangs off it, p 30s wide."""
     s, b, c = t["S"], t.get("B"), t.get("C")
     out = {k: NONE for k in SLOTS}
@@ -81,7 +85,7 @@ def final(t):
             return out
         if kind == "v":              # a virtual token (front.py) outside any construct
             return out
-        out["G"] = ("glyph", t["char"], st, "m" if k else "b")     # its accent comes after (program.finals)
+        out["G"] = ("glyph", t["char"], st, "m" if k else "b")     # its accent: accent()
         extra = 2 * max(0, b[2]) if arg is not None and arg[1] == "second" and b[0] == "e2" else 0
         if k:
             out["S"] = ("dx", P.WIDTH[st] * 2)
@@ -145,9 +149,16 @@ def final(t):
                 out["B"], out["C"] = rule_pieces(bar_band(st), "L", -1, pad + 1)
         if binom:
             out["B"] = ("paren", "R", st, details[1] if len(details) > 1 else 0, 0 if k == 0 else -(margin // 2 + p))
-    elif name == "sroot":
-        kind = b[1]
-        out["G"] = ("radical", st, kind, "m" if k else "b")
+    elif name in ("sroot", "eopen", "eend"):
+        # a root's sign, or a delimiter: the character itself at kind 0;
+        # \\right's is the one its glyph says (program.right_closer)
+        kind = b[1] if name != "eend" else b[3]
+        mode = "m" if k else "b"
+        if name == "sroot":
+            out["G"] = ("radical", st, kind, mode)
+        else:
+            ch = t["char"] if name == "eopen" else (t.get("tag") or "?")[1:2]     # (G's only)
+            out["G"] = ("delim", ch, st, kind, mode) if kind else ("glyph", ch, st, mode)
         if k:
             out["S"] = ("dx", P.WIDTH[st] * 2)
         elif y:
@@ -177,6 +188,28 @@ def final(t):
         if move:
             out["G"] = ("dx", move) if k else ("adv", move)
     return out
+
+
+def accent_key(s):
+    """What accent() reads of a token's S: a character's style, and whether
+    it is in a chain."""
+    if s[0] != "T" or s[1] in (" ", "v"):
+        return None
+    return s[2], s[3] > 0
+
+
+def accent(slot, key, code):
+    """The glyph of an accent over a character (key: accent_key; code: the
+    accent, from the character's tag, program.accent_of) that goes on the
+    slot, or None. In flow it is on A, the slot after the character's
+    height (S), and placed from where the pen is once past the character,
+    unattached; in a chain on C, attached to the character. One glyph for
+    each accent, style and mode, not one for each character too: the
+    character's height is the positioning's (mathfont.gpos)."""
+    if key is None or code is None:
+        return None
+    st, chained = key
+    return ("acc", code, st, "m" if chained else "b") if slot == ("C" if chained else "A") else None
 
 
 def slot_key(slot, s):
@@ -217,6 +250,8 @@ ROLE_USES = {
     "dopen": {"A": "s", "B": "s", "C": "s"},
     "fend": {"G": "k", "S": "ky", "A": "ks", "B": "ks", "C": "ks"},
     "sroot": {"G": "sk", "S": "sky"},
+    "eopen": {"G": "sk", "S": "sky"},
+    "eend": {"G": "sk", "S": "sky"},
     "qend": {"G": "k", "S": "ky", "A": "k", "B": "s", "C": "s"},
     "sopen": {"G": "kd", "A": "skd"},
     "gclose": {"G": "kd", "A": "skd"},
@@ -265,8 +300,10 @@ def need(slot, nc, b):
         if slot == "A":
             return ("fend", 0, 0, b[3]) if k else ("fend", 0, min(0, b[2]), False)
         return ("fend", 0, min(0, b[2]), False) if slot in "BC" else P.BLANK
-    if name == "sroot" and tag == "kind":
+    if name in ("sroot", "eopen") and tag == "kind":
         return b if slot == "G" else P.BLANK
+    if name == "eend" and tag == "qend":
+        return ("qend", 0, 0, b[3]) if slot == "G" else P.BLANK
     if name == "qend" and tag == "qend":
         return ("qend", 0, b[2], b[3]) if slot in "BC" else P.BLANK
     if name in ("sopen", "gclose") and slot == "G" and pos == "second":
@@ -296,6 +333,7 @@ def place(toks):
     pen = 0
     link = None          # where the chain's next link attaches
     parent = None        # where the next ink piece hangs
+    char = None          # where the last character's glyph is, which an accent in a chain attaches to
     for t in toks:
         f = {k: t.get(k, NONE) for k in SLOTS}
         if "A" not in t:              # a space
@@ -310,14 +348,18 @@ def place(toks):
                 continue
             if kind == "space":
                 pen += L.WIDTH[0]
-            elif kind in ("glyph", "radical"):
-                st, mode = (g[2], g[3]) if kind == "glyph" else (g[1], g[3])
+            elif kind in ("glyph", "radical", "delim"):
+                st, mode = (g[1], g[3]) if kind == "radical" else (g[2], g[-1])
                 pos = (pen, y) if mode == "b" else link
                 if mode == "b":
                     pen += L.WIDTH[st]
-                ink.append(("glyph", g[1], st) + pos if kind == "glyph" else ("radical", st, g[2]) + pos)
-                if kind == "glyph" and len(g) > 4:
-                    ink.append(("accent", g[4], st) + pos)
+                if g[1] != " ":                 # (\\, is blank)
+                    ink.append(("radical", st, g[2]) + pos if kind == "radical" else (kind, g[1], st) + g[3:-1] + pos)
+                char = pos
+            elif kind == "acc":
+                # in flow from the pen, which is past the character; in a chain, on the character
+                _, code, st, mode = g
+                ink.append(("accent", code, st) + ((pen - L.WIDTH[st], y) if mode == "b" else char))
             elif kind in ("root", "qbase", "fendbase", "adv", "hid"):
                 if kind != "hid":
                     base = (pen, y, g)

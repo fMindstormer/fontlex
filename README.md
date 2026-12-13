@@ -131,12 +131,12 @@ JavaScript. The JavaScript lexer tells a regex from a division by
 remembering whether a value came last, across spaces and comments.
 ([specs/README.md](specs/README.md) is the reference.)
 
-Python's ruler shows the trade in miniature. A bar under every character
-past column 79 needs a counter on every character. On variants of
-JetBrains Mono's 1,363 characters, its 81 states would take 110,403
-glyphs, more than a font can have. Instead, an empty glyph after each
-character holds the count, units mod 10 and then tens: 19 states, 199
-glyphs.
+Python's ruler shows the trade in miniature: a counter to 79 on variants
+of JetBrains Mono's 1,363 characters would take 110,403 glyphs, so an
+empty glyph after each character holds the count instead, units mod 10
+and then tens, in 199 glyphs. Bracket pairs, in both fonts, need no
+counter: 16 passes each pair an opener with the closer right after it,
+among brackets not yet paired, in 54 glyphs ([specs/README.md](specs/README.md#brackets-the-choices-measured)).
 
 ### Markdown: one change of direction
 
@@ -153,8 +153,8 @@ closer right after it. Matched pairs leave the view, so the next round
 matches the next level out. One pass that kept a stack of three openers
 would need about 14,000 states, on copies of every character; six rounds
 need a few states each. Link destinations, which one pass would read with
-364 states, are eight passes of 6 to 35. The whole font is 218 lookups (916
-counting nested ones) and uses 55,762 of OpenType's 65,535 glyph ids.
+364 states, are eight passes of 6 to 35. The whole font is 226 lookups (839
+counting nested ones) and uses 38,781 of OpenType's 65,535 glyph ids.
 Within its bounds it renders every one-line CommonMark spec example, and
 10,723 lines of real documents, exactly as GitHub does.
 
@@ -201,8 +201,8 @@ text box it's used in, and prose is full of slashes: `and/or`, `w/o`,
 checked against 461,327 lines of macOS man pages and READMEs, of which
 311 get a construct, about half of them real math. The first build of this font
 needed 113,000 glyphs, because every combination of the passes' results
-became a glyph of its own. Moving results onto scratch tracks and giving
-dead values' glyphs back brought it to 55,176; accents took it to 61,886.
+became a glyph of its own. Moving results onto scratch tracks, and giving
+dead values' glyphs to later values and drawn marks, brought it to 53,187 with accents and 30-character formulas.
 
 ### Learner fonts: data, then compilation
 
@@ -242,16 +242,16 @@ on held-out text, and the reading markers on treebanks. The English and
 French hints have not been reviewed by fluent speakers yet; their review
 sheets are ready.
 
-**It found an engine bug.** Compiled fonts reach places hand-drawn fonts
+**It found engine bugs.** Compiled fonts reach places hand-drawn fonts
 don't. The proportional Markdown font failed only in HarfBuzz, on lines
-like `<a>x`. HarfBuzz 12.3.1 and later never matched glyph ids 32,512 to
-32,767 in format 2 context rules, because of a flaw in a new coverage
-cache. It was bisected to one commit and reported
-([harfbuzz/harfbuzz#6418](https://github.com/harfbuzz/harfbuzz/issues/6418)),
-and the fix was merged the same day
-([#6419](https://github.com/harfbuzz/harfbuzz/pull/6419)) and released in
-HarfBuzz 15.0.0. Until browsers ship it, Fontlex's builds pad such glyphs
-out of the window.
+like `<a>x`: HarfBuzz 12.3.1 and later never matched glyph ids 32,512 to
+32,767 in format 2 context rules, because of a new coverage cache. It was
+bisected, reported and fixed in a day
+([harfbuzz/harfbuzz#6418](https://github.com/harfbuzz/harfbuzz/issues/6418),
+[#6419](https://github.com/harfbuzz/harfbuzz/pull/6419); HarfBuzz 15.0.0).
+Before 14.6.0 the same cache also mixed up glyph ids 32,768 apart: Chrome
+158 drew 32 of the relaxed math font's 388 test lines wrong. Fontlex's builds
+pad glyphs out of the window, and order them so no such pair is mixed up.
 
 ## Prior art, and where this stands
 
@@ -318,9 +318,9 @@ know of earlier work we've missed, please open an issue.
 
 | Font | What the shaper does | Measured |
 |---|---|---|
-| [Python](https://fmindstormer.github.io/fontlex/python.html), [JavaScript](https://fmindstormer.github.io/fontlex/javascript.html) ([README](specs/README.md)) | runs a lexer compiled from a YAML spec and colors each token; Python also puts a bar under every character past PEP 8's 79 columns | every glyph's state matches a reference lexer: 20,000 random strings, every transition, every spec example; the ruler's bars on 2,007 lines; HarfBuzz and Core Text |
+| [Python](https://fmindstormer.github.io/fontlex/python.html), [JavaScript](https://fmindstormer.github.io/fontlex/javascript.html) ([README](specs/README.md)) | runs a lexer compiled from a YAML spec and colors each token; Python also puts a bar under every character past PEP 8's 79 columns; two stylistic sets color brackets by depth and mark unmatched ones | every glyph's state matches a reference lexer: 20,000 random strings, every transition, every spec example; the ruler's bars on 2,007 lines; brackets on 5,000 random lines of nested pairs and every line of this repository's code; HarfBuzz and Core Text |
 | [Markdown](https://fmindstormer.github.io/fontlex/markdown.html) ([README](markdown/README.md)) | renders GitHub Flavored Markdown line by line: CommonMark's inline rules, strikethrough, autolinks, block markup; markup hidden; mono and proportional | within its bounds, every one-line spec example, 20,000 random lines and 10,723 lines of real documents exactly as GitHub renders them |
-| [Math](https://fmindstormer.github.io/fontlex/math.html) ([README](math/README.md)) | typesets a small subset of LaTeX as you type: fractions, binomials, square roots, overlines, accents, superscripts and subscripts, Greek letters and symbols, nested 3 deep | 20,000 random lines laid out to the font unit as a separate layout model says, in HarfBuzz and Core Text; by screenshot in Chrome, Firefox and WebKit, on macOS, Linux and Windows |
+| [Math](https://fmindstormer.github.io/fontlex/math.html) ([README](math/README.md)) | typesets a small subset of LaTeX as you type: fractions, binomials, square roots, overlines, accents, superscripts and subscripts, delimiters that grow, Greek letters, symbols and operator names, nested 3 deep | 20,000 random lines laid out to the font unit as a separate layout model says, in HarfBuzz and Core Text; by screenshot in Chrome, Firefox and WebKit, on macOS, Linux and Windows |
 | [Relaxed math](https://fmindstormer.github.io/fontlex/relaxed-math.html) ([README](math/README.md#the-relaxed-notation)) | typesets math as people type it in plain text, `(a+b)/(c+d)`, `x^2`, `sqrt(x)`, and leaves prose alone: `and/or`, `w/o`, dates and paths stay text | the same, against a model of the notation; of 461,327 lines of man pages and READMEs, 311 get a construct, about half of them real math |
 | [German genders](https://fmindstormer.github.io/fontlex/german.html) ([README](german/README.md)) | colors nouns by gender, from lists learned from a treebank and Wiktionary | on held-out newspaper text, 97% of nouns colored, 99.5% of them right |
 | [German syllables](https://fmindstormer.github.io/fontlex/german-syllables.html) ([README](german/syllables/README.md)) | colors syllables in turn, as German schools teach reading | 97.5% of held-out first-reader words split exactly right |
@@ -387,14 +387,14 @@ page byte for byte, so `git status` afterwards shows nothing.
   searches establish the best state sum in this architecture; cheapest
   fonts and larger machines, like Markdown's raw HTML, remain open.
 - **Fewer glyphs per state.** Almost all variants belong to states that any
-  character can enter, and each such state costs a full copy of the font's
-  characters. Keeping state on empty glyphs of its own makes the cost a sum
-  instead of a product, at a price in time; for Fontlex Markdown that price
-  is unmeasured.
+  character can enter. Moving state onto glyphs of its own (companion marks,
+  a pass per independent counter) took Fontlex Markdown from 63,367 glyphs to
+  38,781 and made it faster. The largest share left is the main scan's: its
+  497 states, for code spans, brackets and destinations, don't split.
 - **More engines.** Native Windows apps shape text with DirectWrite, which
   ignores reverse chaining lookups inside extension lookups, so the fonts
-  keep theirs out: Fontlex Math is right there; Relaxed Math, Markdown,
-  English and French nearly ([engines/README.md](engines/README.md)). Browsers on Windows use HarfBuzz.
+  keep theirs out: Fontlex Math, English and French are right there (an app
+  that turns a stylistic set on must pass the default features with it); Relaxed Math and Markdown nearly ([engines/README.md](engines/README.md)). Browsers on Windows use HarfBuzz.
 
 ## License
 

@@ -2,7 +2,7 @@
 """Pack the Relaxed Math demo for a release:
 build/fontlex-relaxed-math-demo-<version>.zip.
 
-    python math/package_demo.py 0.4.0
+    python math/package_demo.py 0.5.0
 
 The zip holds the demo page (math/relaxed.html, which carries the font and
 its styles inside, so it opens from disk with no server: browsers won't load
@@ -30,6 +30,7 @@ CSS = """/* Fontlex Relaxed Math on your own page. Serve this file with the WOFF
 textarea.relaxed-math {
   font: 1.6rem/2.7 "Fontlex Relaxed Math", ui-monospace, monospace;
   white-space: pre;
+  word-break: keep-all;  /* else WebKit measures a line in pieces, as wide as each alone */
 }
 """
 
@@ -54,7 +55,7 @@ Serve Fontlex-RelaxedMath.woff2 and relaxed-math.css together, link the
 stylesheet, and give a text box the class relaxed-math. (Browsers won't
 load a font file for a page opened from disk, which is why index.html
 carries its own copy.) Fontlex-RelaxedMath.ttf is the same font for desktop
-apps that use HarfBuzz or Core Text.
+apps, which shape text with HarfBuzz, Core Text or DirectWrite.
 
 What it typesets
 ----------------
@@ -71,12 +72,12 @@ Limits
 ------
 - Not LaTeX, and not a general math engine: only the constructs above.
 - Constructs nest 3 deep, with at most 2 fractions inside one another and at
-  most 24 characters in a construct that isn't inside another.
+  most 30 characters in a construct that isn't inside another.
 - A space inside a construct leaves it as its characters: (a+b)/2 is
   typeset, (a + b)/2 isn't.
-- Chrome and Firefox shape Greek and Latin letters as separate runs, so a
-  construct that mixes them, like e^(iπ), stays as its characters there.
-  Safari lays it out.
+- Chrome, Firefox and native Windows apps shape Greek and Latin letters as
+  separate runs, so a construct that mixes them, like e^(iπ), stays as its
+  characters there. Safari lays it out.
 - A part is a whole word: 2/3x is 2 over 3x, and x^2y is x squared, then y.
   A number over a number is always a fraction, so 7/8 bit and a date like
   6/14 are typeset too.
@@ -85,16 +86,21 @@ Limits
 
 Tested
 ------
-20,087 lines compared glyph by glyph with a separate model of the notation,
+20,092 lines compared glyph by glyph with a separate model of the notation,
 in HarfBuzz 14.6.0 (the shaper in Chrome, Edge and Firefox) and Core Text
 (Safari, macOS): all the same. In Chromium 139 and Firefox 160 on Linux and
-on Windows, 363 of 388 lines draw the same pixels as HarfBuzz's layout (the
-other 25 mix Greek and Latin). Firefox 158, with HarfBuzz 14.5.0, draws 36
-more differently. Before accents, in Chrome 155, 348 of 349 lines were the
-same, with the same exception, and in Safari's WebKit 322 of 323, the last
-1 pixel apart.
-Native Windows apps (DirectWrite) don't lay it out: DirectWrite ignores a
-kind of lookup the font relies on (engines/README.md in the repository).
+on Windows, 368 of 393 lines draw the same pixels as HarfBuzz's layout (the
+other 25 mix Greek and Latin); in Chrome 158, all but one of those, 1 pixel
+apart. Chrome 158's HarfBuzz (14.5, as in Firefox 158) mixes up glyph ids
+32,768 apart, fixed in 14.6.0, and the font's glyphs are ordered around it.
+Before accents, in Chrome 155, 348 of 349 lines were the same, with the same
+exception. In WebKit (Playwright's build), 389 of 393 are the same, Greek
+ones included, and 4 are 1 pixel apart; with constructs of 24 characters,
+Safari's own WebKit drew all 388 the same.
+In native Windows apps, which shape text with DirectWrite, 375 of the 392
+lines checked come out as in HarfBuzz; the others mix Greek and Latin
+letters inside a construct, as in Chrome (engines/README.md in the
+repository).
 
 Built from commit {commit}.
 

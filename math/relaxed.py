@@ -39,9 +39,9 @@ Ordinary text must stay ordinary, so the rules are narrow:
   underscore: 1_000_000, 1.09_01 and T_U_INT stay text.
 - sqrt and the accents' names count after no letter, digit, point or
   "_": asqrt(x) and np.dot(x) stay text.
-- A space inside a construct, or past layout.py's limits on depth and
-  length, leaves it as its characters (as in layout.py: WebKit gives a
-  space's glyphs a space's width).
+- A space inside a construct, or past layout.py's limits on depth, or
+  MAX_CHARS here on length, leaves it as its characters (as in layout.py:
+  WebKit gives a space's glyphs a space's width).
 - Parentheses nest at most BRACE_LIMIT deep: one opened past that, and the
   rest of the line, is text, as an unmatched parenthesis is.
 
@@ -51,11 +51,20 @@ layout(line) returns what layout.layout does.
 import layout as L
 
 SYMBOLS = {"<=": "≤", ">=": "≥", "!=": "≠", "->": "→", "=>": "⇒", "+-": "±"}
+# The characters past ASCII its font has, to show as typed: Fontlex Math's
+# symbols up to 0.5 (layout.SYMBOLS has more since).
+CHARS = "¬±·×÷ΓΔΘΛΞΠΣΦΨΩαβγδεζηθικλμνξπρστυφχψωϕ…′←→↔⇒⇔∀∂∃∇∈∉∏∑∓∘∞∥∧∨∩∪∫∼≈≠≡≤≥≪≫⊂⊆⊥⋯"
 FUNCTIONS = ("sin", "cos", "tan", "log", "ln", "exp")
 OPERATORS = set("+-=<>*·×÷±≤≥≠→⇒")
 EDGES = OPERATORS | set(".,;:!?[]{}()~\"'`")    # what may touch a fraction
 ACCENTS = tuple(L.ACCENTS)
 COMMANDS = ("sqrt",) + ACCENTS
+# Characters in a construct outside all others, as in LaTeX (layout.py),
+# though the notation spends fewer on the same formula. 30 cost 6,100
+# glyphs more than 24, and left room for the reverse chaining lookups
+# outside Extension ones (mathfont.main) only once the font stopped
+# reusing the glyphs most of its nested lookups map (mathfont.Font.unused).
+MAX_CHARS = 30
 
 
 def lex(line):
@@ -428,7 +437,7 @@ class Layout(L.Layout):
         p = Parser(line)
         self.line, self.toks = line, p.toks
         self.items = p.seq(0, len(p.toks) - 1)
-        L.validate(self.items, self.toks)
+        L.validate(self.items, self.toks, chars=MAX_CHARS)
         self.ink = []
 
 

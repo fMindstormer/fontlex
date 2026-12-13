@@ -63,6 +63,17 @@ states:
     on: {letter: decorator, digit: decorator, dot: decorator}
     like: code
 
+# Brackets: stylistic set 1 colors each pair by how deeply it nests on the
+# line, cycling the `depth` colors; stylistic set 2 marks brackets with no
+# partner on the line. They count only in states without a token, so not in
+# strings or comments. `rounds` rounds of pairing reach pairs nested
+# that deep; deeper ones read as unmatched.
+brackets:
+  pairs: ["()", "[]", "{}"]
+  depth: [bracket1, bracket2, bracket3]
+  unmatched: unmatched
+  rounds: 16
+
 # Whole-word recoloring, applied to maximal runs of glyphs in `state`.
 words:
   state: ident
@@ -86,6 +97,10 @@ themes:
     comment: "#7A8296"
     decorator: "#FFCB6B"
     ruler: "#F07178"
+    bracket1: "#FFD700"
+    bracket2: "#DA70D6"
+    bracket3: "#179FFF"
+    unmatched: "#FF1212"
   light:
     keyword: "#8E3FB8"
     builtin: "#2F5FBF"
@@ -94,6 +109,10 @@ themes:
     comment: "#7C8290"
     decorator: "#9A6A00"
     ruler: "#D23C2A"
+    bracket1: "#0431FA"
+    bracket2: "#319331"
+    bracket3: "#7B3814"
+    unmatched: "#E51400"
 
 # Lines with the token expected for each character ('.' = uncolored),
 # checked by the tests against the lexer this spec defines.

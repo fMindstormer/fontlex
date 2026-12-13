@@ -30,11 +30,15 @@ fi
 
 for lang in python javascript; do
     wants $lang || continue
-    case $lang in python) font=build/Fontlex-Python ;; javascript) font=build/Fontlex-JavaScript ;; esac
+    # This repository's own code, line by line, for the bracket checks.
+    case $lang in
+        python) font=build/Fontlex-Python code=$(git ls-files '*.py') ;;
+        javascript) font=build/Fontlex-JavaScript code=$(git ls-files '*.js' '*.mjs') ;;
+    esac
     echo "== $lang: compile"
     "$PY" fontlex.py specs/$lang.yaml --base $BASE --out build > /dev/null
     echo "== $lang: test ($shapers)"
-    "$PY" test_fontlex.py specs/$lang.yaml "$font.ttf" --base $BASE $shapers --n "$N"
+    "$PY" test_fontlex.py specs/$lang.yaml "$font.ttf" --base $BASE $shapers --n "$N" --corpus $code
     page=demo/fontlex-demo.html
     [ $lang = python ] || page=demo/fontlex-demo-$lang.html
     echo "== $lang: demo page"
@@ -192,7 +196,7 @@ if wants theory; then
     "$PY" theory/cascade.py --lines 300 $shapers serial
     "$PY" theory/cascade.py --lines 300 $shapers ruler 80 - 10
     "$PY" theory/cascade.py --lines 300 $shapers iban
-    echo "== theory: HarfBuzz's coverage cache (ids 32512-32767 read aaa in HarfBuzz 12.3.1 to 14.6.0)"
+    echo "== theory: HarfBuzz's coverage cache (ids 32512-32767 read aaa in HarfBuzz 12.3.1 to 14.6.0, ids 32768 apart ba before 14.6.0)"
     "$PY" theory/hbcache.py
 fi
 

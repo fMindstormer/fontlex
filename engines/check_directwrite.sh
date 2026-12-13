@@ -11,8 +11,10 @@ S="--shaper directwrite"
 status=0
 run() { echo "== $1"; shift; "$@" || { echo "FAILED"; status=1; }; }
 
-run "python" "$PY" test_fontlex.py specs/python.yaml build/Fontlex-Python.ttf --base $BASE $S --n "$N"
-run "javascript" "$PY" test_fontlex.py specs/javascript.yaml build/Fontlex-JavaScript.ttf --base $BASE $S --n "$N"
+run "python" "$PY" test_fontlex.py specs/python.yaml build/Fontlex-Python.ttf --base $BASE $S --n "$N" \
+    --corpus $(git ls-files '*.py')
+run "javascript" "$PY" test_fontlex.py specs/javascript.yaml build/Fontlex-JavaScript.ttf --base $BASE $S --n "$N" \
+    --corpus $(git ls-files '*.js' '*.mjs')
 run "german" "$PY" test_fontlex.py specs/german.yaml build/Fontlex-German.ttf --base $BASE $S --n "$N"
 run "german syllables" "$PY" test_fontlex.py specs/german-syllables.yaml build/Fontlex-German-Syllables.ttf \
     --base $BASE $S --n "$N"
