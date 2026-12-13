@@ -58,6 +58,17 @@ class SearchTests(unittest.TestCase):
         for p in result.partitions:
             self.assertTrue(equivalent(m, decompose(m, p)).equivalent)
 
+    def test_capped_search_joins_cheapest_first(self):
+        # One expansion's worth of joins. Joining in label order ended at a
+        # state sum of 7 here; cheapest first reaches 6, the counting bound.
+        table = [[0, 2], [4, 0], [0, 0], [4, 1], [4, 0], [2, 4], [0, 0]]
+        capped = search_partitions(table, max_joins=14)
+        self.assertFalse(capped.complete)
+        self.assertEqual(capped.reason, "join limit")
+        self.assertEqual(partition_cost(capped.best), 6)
+        self.assertTrue(capped.optimal)
+        self.assertEqual(partition_cost(search_partitions(table).best), 6)
+
     def test_all_binary_alphabet_tables_up_to_three_states(self):
         for n in range(1, 4):
             for cells in itertools.product(range(n), repeat=2 * n):

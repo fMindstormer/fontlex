@@ -63,7 +63,10 @@ that merge gives a **principal congruence**. There can be other congruences:
 take the equivalence closure of the union of two or more principal ones.
 
 `machines.search_partitions` seeds identity and universal partitions, computes
-pair closures, then closes the resulting set under joins with the generators.
+pair closures, then closes the pair closures under joins with each other,
+cheapest partition first, so a search stopped by a limit has spent its joins
+near the best candidates. Identity and universal partitions are never joined:
+joining with them changes nothing or gives the universal partition back.
 Every congruence is a join of the pair closures it contains. Thus completing
 this enumeration covers all compatible partitions. It does not impose
 equal outputs within a block: the back component preserves those distinctions.
@@ -139,12 +142,15 @@ do not imply a smaller font.
 
 The existing `cascade.py serial` workload also uses the corrected search
 and equivalence gate, while retaining its specialized link-tail emitter and
-independent grammar oracle. Its historical 35 + 24 construction remains a
-valid measured candidate; the old pair-only search did not certify optimality.
-At the default limits the corrected search finds 1,254 partitions on that
-364-state workload, stops at the join limit, and still selects 35 + 24.
-Equivalence checks all 364 reachable product states. The run reports
-**best found**, with a counting lower bound of 39, not a global optimum.
+independent grammar oracle. The old pair-only search chose 35 + 24 (59
+states), and so did this search while it joined in label order: its 20,000
+joins expanded only the first 47 of 425 partitions. Joining cheapest first,
+at the default limits it finds 1,185 partitions on that 364-state workload,
+stops at the join limit, and selects 23 + 26 (49 states), which measures
+smaller and faster too: 420 glyphs instead of 519, and about 16% less time
+per character in HarfBuzz and Core Text. Equivalence checks all 364
+reachable product states. The run reports **best found**, with a counting
+lower bound of 39, not a global optimum.
 
 Next work can add better candidate ranking, recursive decompositions and
 larger benchmark families on top of this checked baseline. Binary-level

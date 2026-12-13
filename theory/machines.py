@@ -5,6 +5,7 @@ including None (no annotation). Words are in consumption order; a font that
 scans right to left consumes the reverse of the displayed text.
 """
 
+import heapq
 from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -81,6 +82,11 @@ def canonical(labels):
 def partition_cost(labels):
     sizes = Counter(labels)
     return len(sizes) + max(sizes.values())
+
+
+def rank(labels):
+    """Cheapest first: front plus back states, then fewer blocks."""
+    return (partition_cost(labels), len(set(labels)), labels)
 
 
 def compatible(table, labels):
@@ -160,8 +166,9 @@ class SearchResult:
 def search_partitions(table, *, max_partitions=2000, max_pairs=100000, max_joins=20000, workers=1):
     """All congruences are joins of principal (pair-generated) congruences.
 
-    Seed with the principal congruences, then close under joins. Limits bound
-    work; hitting one never turns a partial search into a proof of optimality.
+    Seed with the principal congruences, then close under joins, cheapest
+    first. Limits bound work; hitting one never turns a partial search into a
+    proof of optimality.
     Identity and universal partitions provide valid fallbacks even at a cap.
     """
     validate_table(table)
@@ -196,10 +203,18 @@ def search_partitions(table, *, max_partitions=2000, max_pairs=100000, max_joins
         if pool:
             pool.shutdown()
 
-    generators = sorted(found)
-    todo = list(generators)
+    # Joins with the identity change nothing and joins with the universal
+    # partition give it back, so neither is joined. Cheapest first: a capped
+    # search spends its joins next to the best partitions found, not on the
+    # first ones in label order. Each partition is expanded once, so an
+    # uncapped search still reaches every join of the generators.
+    trivial = {tuple(range(n)), (0,) * n}
+    generators = sorted(found - trivial)
+    heap = [rank(p) for p in generators]
+    heapq.heapify(heap)
     if "partition limit" not in reasons:
-        for a in todo:
+        while heap:
+            a = heapq.heappop(heap)[-1]
             for b in generators:
                 if joins == max_joins:
                     reasons.append("join limit")
@@ -211,10 +226,10 @@ def search_partitions(table, *, max_partitions=2000, max_pairs=100000, max_joins
                         reasons.append("partition limit")
                         break
                     found.add(p)
-                    todo.append(p)
+                    heapq.heappush(heap, rank(p))
             if "join limit" in reasons or "partition limit" in reasons:
                 break
-    ordered = tuple(sorted(found, key=lambda p: (partition_cost(p), len(set(p)), p)))
+    ordered = tuple(sorted(found, key=rank))
     return SearchResult(ordered, not reasons, ", ".join(reasons) or "all congruences enumerated",
                         len(pairs), joins, lower)
 

@@ -195,30 +195,30 @@ runs the machine as two passes:
 
 Every such partition is a join of closures of pairs of states.
 `cascade.py serial` joins the 423 pair closures of the one-pass link-tail
-machine up to a limit, 1,254 partitions, and builds the one with the fewest
-states in front and back together (any partition needs at least 39). A
-check of every reachable state pair proves it annotates as the machine does.
+machine, cheapest first, up to a limit (1,185 partitions) and builds the one
+with the fewest states in front and back together (any needs at least 39).
+A check of every reachable state pair proves it annotates as the machine does.
 
 *Measured* (`cascade.py serial`; checked, counted and timed as in the
 previous section):
 
 | Link tails | Passes | States | Glyphs | GSUB | ns/char, HarfBuzz | Core Text |
 |---|---|---|---|---|---|---|
-| One pass, minimized | 1 | 364 | 873 | 19 KB | 5,877 | 7,607 |
-| Best split of 2 | 2 | 236 | 379 | 13 KB | 4,819 | 7,857 |
-| By hand | 8 | 172 | 121 | 9 KB | 3,660 | 6,731 |
-| Cascade found by search | 2 | 35 + 24 | 519 | 12 KB | 1,642 | 2,942 |
+| One pass, minimized | 1 | 364 | 873 | 19 KB | 5,283 | 6,746 |
+| Best split of 2 | 2 | 236 | 379 | 13 KB | 4,498 | 7,048 |
+| By hand | 8 | 172 | 121 | 9 KB | 3,525 | 6,124 |
+| Cascade found by search | 2 | 23 + 26 | 420 | 11 KB | 1,260 | 2,431 |
 
 What it shows:
 
 - **The search needs only the machine.** It was given the minimal one-pass
   machine, not the eight recognizers it was built from. It found two
-  passes of 59 states in all: a third of the hand split's states, and 2.2
-  times as fast in HarfBuzz (2.3 in Core Text). No split into independent
+  passes of 49 states in all: under a third of the hand split's states, and
+  2.8 times as fast in HarfBuzz (2.5 in Core Text). No split into independent
   passes comes close: the best one of two passes has 236 states.
-- **A cascade pays glyphs for its tape.** The front hands its 35 blocks to
-  the back at every character, so the cascade needs four times the hand
-  split's glyphs. An independent pass gives its glyphs back to the pool,
+- **A cascade pays glyphs for its tape.** The front hands its 23 blocks to
+  the back at every character, so the cascade needs three and a half times
+  the hand split's glyphs. An independent pass gives its glyphs back to the pool,
   but a cascade's tape has to last until the pass that reads it. What
   crosses between passes sets the glyphs; the states within them set the
   time.
