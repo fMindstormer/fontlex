@@ -167,9 +167,9 @@ to parallelize pair closures in either mode.
 
 `exact_cascade.exact_partitions(table)` returns every minimizing partition,
 up to block names, in `machines.rank` order. It uses only the transitions.
-The pair thresholds require quadratic storage, and the search and the
-number of ties can be exponential. Use the bounded search when a fixed
-work budget matters.
+Each worker uses quadratic space for its pair cache. The solver keeps
+all optimal partitions in memory. Even the output size can be exponential.
+Use the bounded search when a fixed work budget matters.
 
 ### A lower bound for each back size
 
@@ -179,7 +179,11 @@ contains that congruence. At back capacity b, pairs with d(x,y) > b are
 therefore incompatible. A clique of such pairs needs one front state per
 vertex. A greedy clique suffices for a valid lower bound.
 
-Now connect the *other* pairs, those with d(x,y) ≤ b. Each block stays
+For a cutoff C we only need min(d(x,y), C) to decide every edge for
+b < C. Propagation stops as soon as a block reaches C or a forced pair
+has already been shown to reach C. Each worker records those pairs locally.
+
+Connect the pairs with d(x,y) ≤ b. Each block stays
 within a connected component of this graph. A component of size s needs
 at least ceil(s/b) blocks. Sum over components and take the larger of
 this bound and the clique size.
@@ -199,9 +203,15 @@ must split into two.
 
 ### Finding all ties
 
-The search tries state sums in increasing order, starting at the graph
-bound. For each possible front and back budget it reserves the minimum
-number of blocks needed by later components. When there is no slack it
+The initial cutoff is twice the integer square root of the state count
+plus two, capped at n + 1. The search tries increasing state sums strictly
+below the smallest b + ceil(n/b) for omitted capacities b ≥ C. If no
+solution appears, double C up to n + 1 and resume at the first untested
+sum. Widening before equality preserves ties. For link tails, C = 40
+already excludes every omitted capacity at cost 48.
+
+For each budget pair that survives the graph bounds, the solver reserves the minimum
+number of blocks needed by later components. When there is no slack, it
 first closes every forced one-block component under transitions.
 
 In a fixed order, take the first state whose class has no representative.
@@ -218,11 +228,12 @@ front tracks the five title states T1, Tdq, Tsq, Tpar and T2 of the forward
 grammar. Their backward subsets take 24 values. This interpretation is
 independent of the search, which never reads the grammar.
 
-Run the slower regression to rebuild the machine, enumerate the ties and
-check all 364 reachable product states for each one.
+The default tests rebuild the machine, check all 364 reachable product
+states for each optimum and independently reconstruct the five-bit
+partition from the grammar. To run just the exact search tests, use
 
 ```sh
-FONTLEX_SLOW=1 python -m unittest discover -s tests -p test_cascade.py -k ExactSearchTests
+python -m unittest discover -s tests -p test_cascade.py -k ExactSearchTests
 ```
 
 The proof covers the state sum for two-component partition cascades.

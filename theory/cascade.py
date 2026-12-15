@@ -67,6 +67,11 @@ def sp_partitions(table, workers=1, **limits):
     return search_partitions(table, workers=workers, **limits)
 
 
+def balanced_partition(parts):
+    """Break state-sum ties by minimizing the sum of squared block sizes."""
+    return min(parts, key=lambda lab: sum(n * n for n in Counter(lab).values()))
+
+
 def annotation_machine(inst, p):
     """The old trigger-answer workload as a synchronous annotation machine."""
     trig = inst.alphabet.index(inst.trigger)
@@ -465,28 +470,29 @@ def serial(args, shapers):
         parts = exact_partitions(p.table, workers=args.workers)
         # Prefer balanced fibers among state-sum ties. This is deterministic
         # and makes no claim about glyph count or shaping speed.
-        parts = sorted(parts, key=lambda lab: sum(n * n for n in Counter(lab).values()))
+        selected = balanced_partition(parts)
         reason = "all minimum-cost partitions"
-        optimal, lower = True, partition_cost(parts[0])
+        optimal, lower = True, partition_cost(selected)
     else:
         result = sp_partitions(p.table, args.workers, **args.limits)
         parts, reason = result.partitions, result.reason
+        selected = result.best
         optimal, lower = result.optimal, result.lower_bound
     print(f"link tails: one pass of {len(p.table)} states; {len(parts)} compatible partitions "
           f"in {time.perf_counter() - t0:.0f} s; {reason}")
     print(f"state cost: {'optimal in the partition architecture' if optimal else 'best found'}; "
           f"lower bound {lower}")
-    for lab in (parts[:1] if args.exact else parts[:3]):
+    for lab in ((selected,) if args.exact else parts[:3]):
         sizes = Counter(lab).values()
         print(f"  {len(sizes)} blocks, the largest of {max(sizes)}: front and back {len(sizes) + max(sizes)} states")
     machine = annotation_machine(inst, p)
-    proof = require_equivalent(machine, decompose(machine, parts[0]))
+    proof = require_equivalent(machine, decompose(machine, selected))
     print(f"equivalence: all finite input words, {proof.visited} reachable product states")
     if args.no_font:
         return 0
     texts = split.lines(inst, args.lines)
     rows, fonts = [], {}
-    (data, built, gsub), (fs, bs) = build_serial(inst, p, parts[0])
+    (data, built, gsub), (fs, bs) = build_serial(inst, p, selected)
     label = f"cascade, {fs} + {bs}"
     fonts[label], order = shapers_for(data, shapers)
     rows.append((label, 2, fs + bs, built, gsub,

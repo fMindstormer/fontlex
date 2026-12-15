@@ -4,7 +4,6 @@ import contextlib
 import io
 import itertools
 import json
-import os
 import random
 import sys
 import tempfile
@@ -15,8 +14,8 @@ from unittest.mock import patch
 
 THEORY = Path(__file__).resolve().parents[1] / "theory"
 sys.path.insert(0, str(THEORY))
-from exact_cascade import exact_partitions
-from machines import (Equivalence, Machine, closure, decompose, equivalent,
+from exact_cascade import _thresholds, exact_partitions
+from machines import (Equivalence, Machine, canonical, closure, decompose, equivalent,
                       partition_cost, require_equivalent, search_partitions)
 
 
@@ -140,6 +139,25 @@ class ExactSearchTests(unittest.TestCase):
         # Ten partitions into two triples and fifteen into three pairs.
         self.assertEqual(len(exact_partitions(table)), 25)
 
+    def test_cutoff_preserves_ties(self):
+        # A prime cycle has only identity and universal congruences. At n=7
+        # the omitted capacities start at 6 and their counting bound ties
+        # the identity. At n=23 the search has to widen twice.
+        for n in (7, 23):
+            cycle = tuple(((i + 1) % n,) for i in range(n))
+            self.assertEqual(exact_partitions(cycle), ((0,) * n, tuple(range(n))))
+
+    def test_clipped_thresholds_against_full_closures(self):
+        rng = random.Random(73)
+        for n in range(2, 13):
+            table = tuple(tuple(rng.randrange(n) for _ in range(2)) for _ in range(n))
+            for cutoff in (2, n // 2 + 1, n + 1):
+                sizes = _thresholds(table, cutoff, workers=1)
+                for i, j in itertools.combinations(range(n), 2):
+                    lab = closure(table, i, j)
+                    size = max(lab.count(x) for x in set(lab))
+                    self.assertEqual(sizes[j][i], min(size, cutoff))
+
     def test_coloring_alone_is_insufficient(self):
         table = ((4, 2), (3, 2), (2, 2), (2, 3), (0, 0))
         coloring = (0, 1, 0, 1, 0)
@@ -166,7 +184,6 @@ class ExactSearchTests(unittest.TestCase):
                 self.assertEqual(exc.exception.code, 2)
                 self.assertIn("--exact cannot be combined", err.getvalue())
 
-    @unittest.skipUnless(os.environ.get("FONTLEX_SLOW") == "1", "set FONTLEX_SLOW=1 for link tails")
     def test_link_tails(self):
         import cascade
         import split
@@ -181,6 +198,26 @@ class ExactSearchTests(unittest.TestCase):
             model = decompose(machine, lab)
             self.assertEqual((len(model.front), len(model.back)), (24, 24))
             self.assertEqual(require_equivalent(machine, model).visited, 364)
+
+        # Independently reconstruct the backward title subsets from the
+        # forward grammar and check every path into each minimized state.
+        import tails
+        title = ("T1", "Tdq", "Tsq", "Tpar", "T2")
+        subsets = {machine.start: frozenset()}
+        todo = [machine.start]
+        while todo:
+            i = todo.pop()
+            for c, j in zip(machine.alphabet, machine.table[i]):
+                symbol = c if c in split.TAIL_CHARS else "O"
+                accepting = subsets[i] | {tails.ACC}
+                image = frozenset(q for q in title if tails.step(q, symbol, 3) in accepting)
+                if j not in subsets:
+                    subsets[j] = image
+                    todo.append(j)
+                self.assertEqual(subsets[j], image)
+        projection = canonical(subsets[i] for i in range(len(machine.table)))
+        self.assertEqual(cascade.balanced_partition(parts), projection)
+        self.assertEqual(cascade.balanced_partition(reversed(parts)), projection)
 
 
 class EquivalenceTests(unittest.TestCase):

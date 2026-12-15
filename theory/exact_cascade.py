@@ -6,21 +6,71 @@ only. There is no work limit. Even the output can be exponential.
 
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from math import isqrt
 
 from machines import closure, join, rank, validate_table
 
 
-def _sizes(table, i):
-    return [max(Counter(closure(table, i, j)).values()) for j in range(i)]
+def _pair_size(table, i, j, cutoff, blocked):
+    """Largest forced block, clipped at cutoff. Roots store negative sizes."""
+    parent = [-1] * len(table)
+    todo = [(i, j)]
+    largest = 1
+    while todo:
+        x, y = todo.pop()
+        if x == y:
+            continue
+        # The current congruence must contain the closure of every forced
+        # pair, including those we have already proved reach the cutoff.
+        if blocked[x][y]:
+            return cutoff
+        while parent[x] >= 0:
+            x = parent[x]
+        while parent[y] >= 0:
+            y = parent[y]
+        if x == y:
+            continue
+        if parent[x] > parent[y]:
+            x, y = y, x
+        parent[x] += parent[y]
+        parent[y] = x
+        if -parent[x] >= cutoff:
+            return cutoff
+        largest = max(largest, -parent[x])
+        todo.extend(zip(table[x], table[y]))
+    return largest
 
 
-def _thresholds(table, workers):
-    """Smallest back capacity allowing each pair to share a front state."""
-    rows = range(len(table))
+def _threshold_rows(table, cutoff, rows):
+    # The cache is private to a worker. Missing entries only cost extra work.
+    blocked = [bytearray(len(table)) for _ in table]
+    result = []
+    for i in rows:
+        row = []
+        for j in range(i):
+            size = _pair_size(table, i, j, cutoff, blocked)
+            if size == cutoff:
+                blocked[i][j] = blocked[j][i] = 1
+            row.append(size)
+        result.append((i, row))
+    return result
+
+
+def _thresholds(table, cutoff, workers):
+    """Return min(d(i,j), cutoff), sufficient for all capacities below cutoff."""
+    n = len(table)
+    workers = min(n, workers)
     if workers == 1:
-        return [_sizes(table, i) for i in rows]
+        return [row for _, row in _threshold_rows(table, cutoff, range(n))]
+    # Stripe the triangular work across processes, keeping each cache warm.
     with ProcessPoolExecutor(workers) as pool:
-        return list(pool.map(_sizes, [table] * len(table), rows))
+        jobs = [pool.submit(_threshold_rows, table, cutoff, range(i, n, workers))
+                for i in range(workers)]
+        sizes = [None] * n
+        for job in jobs:
+            for i, row in job.result():
+                sizes[i] = row
+    return sizes
 
 
 def _bound(sizes, capacity):
@@ -106,18 +156,28 @@ def exact_partitions(table, *, workers=1):
     validate_table(table)
     if type(workers) is not int or workers < 1:
         raise ValueError("workers must be a positive integer")
-    sizes = _thresholds(table, workers)
     n = len(table)
+    cutoff = min(n + 1, 2 * isqrt(n) + 2)
     bounds = {}
-    for capacity in range(1, n + 1):
-        bounds[capacity] = _bound(sizes, capacity)
-    # Identity and universal both cost n + 1. At the first feasible sum
-    # a solution necessarily uses both budgets in full.
-    for cost in range(min(b + k for b, (k, _) in bounds.items()), n + 2):
-        solutions = []
-        for b, (k, groups) in bounds.items():
-            if k + b <= cost:
-                solutions.extend(_partitions(table, groups, b, cost - b))
-        if solutions:
-            return tuple(sorted(solutions, key=rank))
+    start = 2
+    while True:
+        sizes = _thresholds(table, cutoff, workers)
+        for b in range(len(bounds) + 1, cutoff):
+            bounds[b] = _bound(sizes, b)
+
+        # Search strictly below the counting bound for every omitted back
+        # capacity. Equality requires widening first so we cannot miss ties.
+        # With all capacities covered, identity guarantees a cost <= n + 1.
+        stop = min((b + (n + b - 1) // b for b in range(cutoff, n + 1)), default=n + 2)
+        for cost in range(start, stop):
+            solutions = []
+            for b, (k, groups) in bounds.items():
+                if k + b <= cost:
+                    solutions.extend(_partitions(table, groups, b, cost - b))
+            if solutions:
+                return tuple(sorted(solutions, key=rank))
+        if cutoff > n:
+            break
+        start = stop
+        cutoff = min(n + 1, 2 * cutoff)
     raise RuntimeError("no feasible partition, even at the identity cost")
