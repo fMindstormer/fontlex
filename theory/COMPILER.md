@@ -152,6 +152,82 @@ per character in HarfBuzz and Core Text. Equivalence checks all 364
 reachable product states. The run reports **best found**, with a counting
 lower bound of 39, not a global optimum.
 
+## Exact state-sum search
+
+Run the link-tail proof from the repository root with Python alone.
+
+```sh
+python theory/cascade.py serial --exact --no-font
+```
+
+Drop `--no-font` to build the selected cascade and run the usual shaping
+checks. The default `serial` search stays bounded. Its three `--max-*`
+options cannot be combined with `--exact`. Use `--workers` before `serial`
+to parallelize pair closures in either mode.
+
+`exact_cascade.exact_partitions(table)` returns every minimizing partition,
+up to block names, in `machines.rank` order. It uses only the transitions.
+The pair thresholds require quadratic storage, and the search and the
+number of ties can be exponential. Use the bounded search when a fixed
+work budget matters.
+
+### A lower bound for each back size
+
+For states x and y, let d(x,y) be the largest block in the least congruence
+that identifies them. Every compatible partition putting them together
+contains that congruence. At back capacity b, pairs with d(x,y) > b are
+therefore incompatible. A clique of such pairs needs one front state per
+vertex. A greedy clique suffices for a valid lower bound.
+
+Now connect the *other* pairs, those with d(x,y) ≤ b. Each block stays
+within a connected component of this graph. A component of size s needs
+at least ceil(s/b) blocks. Sum over components and take the larger of
+this bound and the clique size.
+
+| Back capacity | Front states required, at least | State sum, at least |
+|---|---:|---:|
+| 1–23 | 53 | 54 |
+| 24–25 | 24 | 48 |
+| 26–29 | 23 | 49 |
+| 30–39 | 20 | 50 |
+| 40–364 | ceil(364/b) | 50 |
+
+Only **24 + 24** can attain 48. At b = 24 the components have sizes
+8 (eight times), 22 (four), 24 (four), 26 (once) and 30 (three).
+Sixteen must each form one block. Each of the four larger components
+must split into two.
+
+### Finding all ties
+
+The search tries state sums in increasing order, starting at the graph
+bound. For each possible front and back budget it reserves the minimum
+number of blocks needed by later components. When there is no slack it
+first closes every forced one-block component under transitions.
+
+In a fixed order, take the first state whose class has no representative.
+It either starts a block or belongs to exactly one existing block in its
+component. In the latter case join in the principal congruence of that
+pair. Reject a branch if a block overflows or two representatives become
+equal. These choices cover every feasible partition once. All remaining
+equalities are forced by transitions. The first feasible sum gives the
+optimum, after checking every budget pair at that sum for ties.
+
+The link-tail machine has **16** minimizing partitions. For the font demo
+we break ties by the smallest sum of squared block sizes. The resulting
+front tracks the five title states T1, Tdq, Tsq, Tpar and T2 of the forward
+grammar. Their backward subsets take 24 values. This interpretation is
+independent of the search, which never reads the grammar.
+
+Run the slower regression to rebuild the machine, enumerate the ties and
+check all 364 reachable product states for each one.
+
+```sh
+FONTLEX_SLOW=1 python -m unittest discover -s tests -p test_cascade.py -k ExactSearchTests
+```
+
+The proof covers the state sum for two-component partition cascades.
+The font emitter, shaping checks and timing measurements are separate.
+
 Next work can add better candidate ranking, recursive decompositions and
 larger benchmark families on top of this checked baseline. Binary-level
 equivalence, full Unicode runs, engine-speed optimization and an experiment

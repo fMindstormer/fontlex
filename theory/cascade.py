@@ -2,6 +2,7 @@
 font compute.
 
     python theory/cascade.py serial                # the link-tail machine as a cascade: a minute or two
+    python theory/cascade.py serial --exact --no-font  # prove the minimum without building a font
     python theory/cascade.py slots tails           # split.py's splits with their states on inserted glyphs
     python theory/cascade.py ruler 80 - 10 4x4     # mark every character past column 80
     python theory/cascade.py iban                  # underline an IBAN whose check digits are wrong
@@ -16,6 +17,7 @@ block. The search closes pair-generated partitions under joins, within
 explicit limits, and reports whether it enumerated every partition. The
 selected cascade is checked for equivalence on all finite input words
 before a font is built. --max-partitions and --max-joins bound the search.
+--exact instead finds all state-sum minima without a work limit.
 
 slots: a pass records its state in a variant of each character, so a pass
 of s states over a characters needs up to s*a glyphs. Instead, a multiple
@@ -45,12 +47,14 @@ import random
 import string
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import split  # noqa: E402  (also puts the project and markdown/ on the path)
-from machines import Machine, decompose, require_equivalent, search_partitions  # noqa: E402
+from exact_cascade import exact_partitions  # noqa: E402
+from machines import Machine, decompose, partition_cost, require_equivalent, search_partitions  # noqa: E402
 
 BASE = split.BASE
 LOOKUP_SUBTABLES = 6552    # a lookup's subtables, behind 16-bit offsets at 10 bytes each
@@ -457,19 +461,30 @@ def serial(args, shapers):
     k = len(inst.machines)
     p = split.group_pass(inst.machines, inst.answers, tuple(range(k)), inst.alphabet.index(inst.trigger))
     t0 = time.perf_counter()
-    result = sp_partitions(p.table, args.workers, max_partitions=args.max_partitions,
-                           max_pairs=args.max_pairs, max_joins=args.max_joins)
-    parts = result.partitions
+    if args.exact:
+        parts = exact_partitions(p.table, workers=args.workers)
+        # Prefer balanced fibers among state-sum ties. This is deterministic
+        # and makes no claim about glyph count or shaping speed.
+        parts = sorted(parts, key=lambda lab: sum(n * n for n in Counter(lab).values()))
+        reason = "all minimum-cost partitions"
+        optimal, lower = True, partition_cost(parts[0])
+    else:
+        result = sp_partitions(p.table, args.workers, **args.limits)
+        parts, reason = result.partitions, result.reason
+        optimal, lower = result.optimal, result.lower_bound
     print(f"link tails: one pass of {len(p.table)} states; {len(parts)} compatible partitions "
-          f"in {time.perf_counter() - t0:.0f} s; {result.reason}")
-    print(f"state cost: {'optimal in the partition architecture' if result.optimal else 'best found'}; "
-          f"lower bound {result.lower_bound}")
-    for lab in parts[:3]:
-        sizes = [lab.count(x) for x in set(lab)]
+          f"in {time.perf_counter() - t0:.0f} s; {reason}")
+    print(f"state cost: {'optimal in the partition architecture' if optimal else 'best found'}; "
+          f"lower bound {lower}")
+    for lab in (parts[:1] if args.exact else parts[:3]):
+        sizes = Counter(lab).values()
         print(f"  {len(sizes)} blocks, the largest of {max(sizes)}: front and back {len(sizes) + max(sizes)} states")
-    texts = split.lines(inst, args.lines)
-    proof = require_equivalent(annotation_machine(inst, p), decompose(annotation_machine(inst, p), parts[0]))
+    machine = annotation_machine(inst, p)
+    proof = require_equivalent(machine, decompose(machine, parts[0]))
     print(f"equivalence: all finite input words, {proof.visited} reachable product states")
+    if args.no_font:
+        return 0
+    texts = split.lines(inst, args.lines)
     rows, fonts = [], {}
     (data, built, gsub), (fs, bs) = build_serial(inst, p, parts[0])
     label = f"cascade, {fs} + {bs}"
@@ -553,9 +568,11 @@ def main():
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     sub = ap.add_subparsers(dest="command", required=True)
     serial_parser = sub.add_parser("serial")
-    serial_parser.add_argument("--max-partitions", type=int, default=2000)
-    serial_parser.add_argument("--max-pairs", type=int, default=100000)
-    serial_parser.add_argument("--max-joins", type=int, default=20000)
+    serial_parser.add_argument("--exact", action="store_true", help="find all state-sum minima (unbounded)")
+    serial_parser.add_argument("--no-font", action="store_true", help="stop after abstract equivalence")
+    serial_parser.add_argument("--max-partitions", type=int)
+    serial_parser.add_argument("--max-pairs", type=int)
+    serial_parser.add_argument("--max-joins", type=int)
     sp = sub.add_parser("slots")
     sp.add_argument("instance", choices=sorted(split.INSTANCES))
     sp = sub.add_parser("ruler")
@@ -563,6 +580,13 @@ def main():
     sp.add_argument("radices", nargs="*", help="10, 4x4, ...; - for one pass")
     sub.add_parser("iban")
     args = ap.parse_args()
+    if args.command == "serial":
+        args.limits = {key: value for key, value in vars(args).items()
+                       if key in ("max_partitions", "max_pairs", "max_joins") and value is not None}
+        if args.exact and args.limits:
+            ap.error("--exact cannot be combined with bounded search limits")
+        if args.workers < 1:
+            ap.error("--workers must be positive")
     shapers = args.shaper or ["harfbuzz"]
     return {"serial": serial, "slots": slots, "ruler": ruler, "iban": iban}[args.command](args, shapers)
 

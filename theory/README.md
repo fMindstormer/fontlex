@@ -196,10 +196,14 @@ runs the machine as two passes:
 Every such partition is a join of closures of pairs of states.
 `cascade.py serial` joins the 423 pair closures of the one-pass link-tail
 machine, cheapest first, up to a limit (1,185 partitions) and builds the one
-with the fewest states in front and back together (any needs at least 39).
+with the fewest states in front and back together among those found.
 A check of every reachable state pair proves it annotates as the machine does.
 
-*Measured* (`cascade.py serial`; checked, counted and timed as in the
+`python theory/cascade.py serial --exact --no-font` proves the minimum is
+**24 + 24** and finds all 16 partitions attaining it. Omit `--no-font` to
+build one of them. See [the capacity bounds and exact search](COMPILER.md#exact-state-sum-search).
+
+*Measured* (bounded search, `cascade.py serial`; checked, counted and timed as in the
 previous section):
 
 | Link tails | Passes | States | Glyphs | GSUB | ns/char, HarfBuzz | Core Text |

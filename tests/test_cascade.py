@@ -4,6 +4,7 @@ import contextlib
 import io
 import itertools
 import json
+import os
 import random
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 THEORY = Path(__file__).resolve().parents[1] / "theory"
 sys.path.insert(0, str(THEORY))
+from exact_cascade import exact_partitions
 from machines import (Equivalence, Machine, closure, decompose, equivalent,
                       partition_cost, require_equivalent, search_partitions)
 
@@ -114,6 +116,71 @@ class SearchTests(unittest.TestCase):
         for limit in ({"max_pairs": 0}, {"max_partitions": 1}, {"workers": 0}, {"max_joins": -1}):
             with self.assertRaises(ValueError):
                 search_partitions(((0,),), **limit)
+
+
+class ExactSearchTests(unittest.TestCase):
+    def check_optima(self, table):
+        feasible = [p for p in partitions(len(table)) if oracle(table, p)]
+        cost = min(map(partition_cost, feasible))
+        expected = [p for p in feasible if partition_cost(p) == cost]
+        self.assertCountEqual(exact_partitions(table), expected, table)
+
+    def test_against_independent_oracle(self):
+        for n in range(1, 4):
+            for cells in itertools.product(range(n), repeat=2 * n):
+                self.check_optima(tuple(zip(cells[::2], cells[1::2])))
+        rng = random.Random(42)
+        for _ in range(50):
+            n = rng.randrange(4, 7)
+            self.check_optima(tuple(tuple(rng.randrange(n) for _ in range(2)) for _ in range(n)))
+
+    def test_all_ties_across_capacities(self):
+        table = reset_six().table
+        self.check_optima(table)
+        # Ten partitions into two triples and fifteen into three pairs.
+        self.assertEqual(len(exact_partitions(table)), 25)
+
+    def test_coloring_alone_is_insufficient(self):
+        table = ((4, 2), (3, 2), (2, 2), (2, 3), (0, 0))
+        coloring = (0, 1, 0, 1, 0)
+        for i, j in itertools.combinations(range(5), 2):
+            if coloring[i] == coloring[j]:
+                lab = closure(table, i, j)
+                self.assertLessEqual(max(lab.count(x) for x in set(lab)), 3)
+        self.assertFalse(oracle(table, coloring))
+        self.check_optima(table)
+        self.assertEqual(partition_cost(exact_partitions(table)[0]), 6)
+
+    def test_invalid_input(self):
+        with self.assertRaises(ValueError):
+            exact_partitions(((1,),))
+        with self.assertRaises(ValueError):
+            exact_partitions(((0,),), workers=0)
+
+    def test_serial_rejects_limits_in_exact_mode(self):
+        import cascade
+        for limit in ("--max-pairs", "--max-partitions", "--max-joins"):
+            with patch.object(sys, "argv", ["cascade.py", "serial", "--exact", limit, "1"]):
+                with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as exc:
+                    cascade.main()
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn("--exact cannot be combined", err.getvalue())
+
+    @unittest.skipUnless(os.environ.get("FONTLEX_SLOW") == "1", "set FONTLEX_SLOW=1 for link tails")
+    def test_link_tails(self):
+        import cascade
+        import split
+        inst = split.tails_instance()
+        p = split.group_pass(inst.machines, inst.answers, tuple(range(len(inst.machines))),
+                             inst.alphabet.index(inst.trigger))
+        machine = cascade.annotation_machine(inst, p)
+        parts = exact_partitions(machine.table, workers=2)
+        self.assertEqual(len(parts), 16)
+        self.assertEqual(len(set(parts)), 16)
+        for lab in parts:
+            model = decompose(machine, lab)
+            self.assertEqual((len(model.front), len(model.back)), (24, 24))
+            self.assertEqual(require_equivalent(machine, model).visited, 364)
 
 
 class EquivalenceTests(unittest.TestCase):
