@@ -30,6 +30,7 @@ import sys
 import tempfile
 import threading
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 
 import uharfbuzz as hb
@@ -136,9 +137,64 @@ def anchored_pairs(tt: TTFont) -> set[tuple[str, str]]:
     return pairs
 
 
+# Default-ignorable code points (Unicode's DerivedCoreProperties.txt):
+# invisible characters that shapers don't draw as such.
+IGNORABLE = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5),
+             (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164),
+             (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3),
+             (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
+
+
+def within(c: int, ranges) -> bool:
+    return any(a <= c <= b for a, b in ranges)
+
+
+def recomposed(text: str, cmap) -> bool:
+    """Would shapers draw a character the font lacks decomposed, as `≠` as
+    `=` and U+0338 (or the KELVIN SIGN as `K`), or a letter and the marks
+    after it composed, as `e` and U+0301 as `é`, because the font has the
+    parts or the whole? Neither gives one glyph per character, so the model
+    doesn't cover them."""
+    def parts(ch):
+        # Decomposed a step at a time, as HarfBuzz does, into what the font has.
+        if ord(ch) in cmap:
+            return True
+        d = unicodedata.decomposition(ch)
+        return bool(d) and not d.startswith("<") and all(parts(chr(int(p, 16))) for p in d.split())
+    for i, ch in enumerate(text):
+        if ord(ch) not in cmap:
+            if parts(ch):
+                return True
+        elif i and unicodedata.category(ch)[0] == "M":
+            j = i - 1
+            while j and unicodedata.category(text[j])[0] == "M":
+                j -= 1
+            whole = unicodedata.normalize("NFC", text[j:i + 1])
+            if len(whole) < i + 1 - j and ord(whole[0]) in cmap:
+                return True
+    return False
+
+
+@dataclass
+class Drawn:
+    """How a shaper draws a line whose characters the font doesn't all
+    have, as the model reads it: `text` has each character the shaper draws
+    with another one's glyph replaced by that one; the lexer passes over the
+    characters in `skip`, which get no state; those in `drop` get no glyph
+    at all; those in `missing` the font has, but the shaper draws them from
+    another font; and a new shaping run starts after each one in `runs`."""
+    text: str
+    skip: frozenset = frozenset()
+    drop: frozenset = frozenset()
+    missing: frozenset = frozenset()
+    runs: frozenset = frozenset()
+
+
 # Each shaper's shape(text) returns (glyphs, width). glyphs is a list of
 # (glyph id, character index, x, y) with absolute pen positions in font units;
-# the glyph id is None where the shaper fell back to another font.
+# the glyph id is None where the shaper fell back to another font. Its
+# drawn(text, cmap) says how it draws characters the font lacks (a Drawn),
+# or returns None where that isn't known for some character in the text.
 
 class HarfBuzz:
     name = "harfbuzz"
@@ -146,8 +202,35 @@ class HarfBuzz:
     falls_back_clusters = False
     # Characters the font lacks are drawn as .notdef in the same run.
     splits_at_fallback = False
+    # Default-ignorables HarfBuzz treats as ordinary characters, and ones
+    # it keeps in view in GSUB contexts (Mongolian variation selectors, tags).
+    NOT_IGNORED = ((0x115F, 0x1160), (0x3164, 0x3164), (0xFFA0, 0xFFA0), (0x1BCA0, 0x1BCA3),
+                   (0x180B, 0x180D), (0x180F, 0x180F), (0xE0020, 0xE007F))
+
+    @classmethod
+    def drawn(cls, text, cmap, features=()):
+        """A space the font lacks (U+3000, U+2009, ... but U+1680) is drawn
+        as the font's U+0020, and U+2011 as U+2010; a default-ignorable is
+        drawn as .notdef, which context rules pass over, so the lexer goes on
+        across it; anything else is .notdef, in the same run. A
+        default-ignorable the font has is lexed, and yet passed over by
+        some later rules, depending on their order: not modeled."""
+        out, skip = list(text), set()
+        for i, ch in enumerate(text):
+            c = ord(ch)
+            if c in cmap:
+                if within(c, IGNORABLE):
+                    return None
+            elif unicodedata.category(ch) == "Zs" and c != 0x1680 and 0x20 in cmap:
+                out[i] = " "
+            elif c == 0x2011 and 0x2010 in cmap:
+                out[i] = "\u2010"
+            elif within(c, IGNORABLE) and not within(c, cls.NOT_IGNORED):
+                skip.add(i)
+        return Drawn("".join(out), skip=frozenset(skip))
 
     def __init__(self, data: bytes, variations: dict[str, float] | None = None, features=()):
+        self.requested = tuple(features)
         self.font = hb.Font(hb.Face(hb.Blob(data)))
         if variations:
             self.font.set_variations(variations)
@@ -176,8 +259,60 @@ class CoreText:
     falls_back_clusters = True
     # A character drawn from a fallback font is a run of its own.
     splits_at_fallback = True
+    # Default-ignorables that start a run of their own, as observed on
+    # macOS 27: right-to-left marks and embeddings (a bidi run), joiners,
+    # Mongolian separators and variation selectors, CANCEL TAG.
+    NEW_RUN = ((0x061C, 0x061C), (0x180B, 0x180F), (0x200C, 0x200D), (0x200F, 0x200F), (0x202B, 0x202B),
+               (0x202E, 0x202E), (0x2067, 0x2067), (0xE007F, 0xE007F))
+    # Characters the font lacks drawn with its glyph for another, the first
+    # of these it has, as observed on macOS 27.
+    STAND_INS = {0x09: (0x20,), 0x85: (0x20,), 0x2028: (0x20,), 0x2029: (0x20,), 0x2010: (0x2D,),
+                 0x2011: (0x2010, 0x2D), 0x202F: (0x2009,), 0xA789: (0x3A,)}
+
+    @classmethod
+    def drawn(cls, text, cmap, features=()):
+        """A tab or line separator the font lacks is drawn as its space,
+        U+2011 as U+2010 or a hyphen-minus, and a few more as a like
+        character (STAND_INS); default-ignorables are left out, whether the font
+        has them or not, but for some that start a run of their own;
+        anything else the font lacks comes from another font, a run of its
+        own, with the combining marks after it, and so does a character
+        followed by a mark the font lacks. Not modeled: a variation selector
+        after a character an emoji font draws (Core Text then draws both
+        from it), and U+FE0F with a stylistic set on (Core Text then puts
+        the character before it in a run of its own)."""
+        out, drop, runs = list(text), set(), set()
+        for i, ch in enumerate(text):
+            c = ord(ch)
+            if within(c, IGNORABLE):
+                before = [ord(b) for b in text[:i] if not within(ord(b), IGNORABLE)][-1:]
+                if within(c, ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))) and before and before[0] > 0x2000:
+                    return None
+                if c == 0xFE0F and features:
+                    return None
+                (runs if within(c, cls.NEW_RUN) else drop).add(i)
+            elif c in cmap:
+                continue
+            elif any(s in cmap for s in cls.STAND_INS.get(c, ())):
+                out[i] = chr(next(s for s in cls.STAND_INS[c] if s in cmap))
+            else:
+                runs.add(i)
+        # A cluster with a character from another font, or with a mark the
+        # font lacks, all comes from another font.
+        i = 0
+        while i < len(text):
+            j = i + 1
+            while j < len(text) and unicodedata.category(text[j])[0] == "M" and not within(ord(text[j]), IGNORABLE):
+                j += 1
+            if i in runs and i not in drop or any(ord(text[k]) not in cmap for k in range(i + 1, j)):
+                runs.update(k for k in range(i, j) if k not in drop)
+            i = j
+        missing = frozenset(i for i in runs if ord(text[i]) in cmap and i not in drop)
+        return Drawn("".join(out), skip=frozenset(drop), drop=frozenset(drop), missing=missing,
+                     runs=frozenset(runs))
 
     def __init__(self, data: bytes, variations: dict[str, float] | None = None, features=()):
+        self.requested = tuple(features)
         try:
             import CoreText as CT
             from Foundation import NSAttributedString, NSData
@@ -217,6 +352,8 @@ class CoreText:
             for g, u16, p in zip(CT.CTRunGetGlyphs(run, r, None),
                                  CT.CTRunGetStringIndices(run, r, None),
                                  CT.CTRunGetPositions(run, r, None)):
+                if g == 0xFFFF:        # a character left out, as a variation selector may be
+                    continue
                 glyphs.append((g if ours else None, char_at[u16], p.x, p.y))
         return glyphs, CT.CTLineGetTypographicBounds(line, None, None, None)[0]
 
@@ -233,8 +370,22 @@ class DirectWrite:
     splits_at_fallback = False
     TIMEOUT = 60             # seconds for one text
 
+    @staticmethod
+    def drawn(text, cmap, features=()):
+        """Characters the font lacks as .notdef, in the same run; not
+        modeled: default-ignorables, spaces or U+2011 the font lacks, and
+        letters it lacks, which may be of another script (an ideograph,
+        say), and so start a script run of their own."""
+        for ch in text:
+            c = ord(ch)
+            kind = unicodedata.category(ch)
+            if within(c, IGNORABLE) or c not in cmap and (kind == "Zs" or kind[0] == "L" or c == 0x2011):
+                return None
+        return Drawn(text)
+
     def __init__(self, data: bytes, variations: dict[str, float] | None = None, features=(), only=False,
                  layout=False):
+        self.requested = tuple(features)
         if variations:
             sys.exit("--shaper directwrite doesn't set font variations")
         exe = Path(os.environ.get("DWSHAPE") or Path(__file__).parent / "build" / "dwshape.exe")
@@ -300,6 +451,29 @@ def _empty_gsub(like):
     return table
 
 
+def reference_font(base, tt: TTFont, unify_scripts=False) -> tuple[bytes, TTFont]:
+    """The base font as the compiled font `tt` should position like: less
+    the tables fontlex drops, subset to the same characters, with the same
+    GPOS changes; returns its bytes and the font."""
+    ref = TTFont(base)
+    for tag in DROPPED_TABLES:
+        if tag in ref:
+            del ref[tag]
+    kept = sorted(tt.getBestCmap())
+    if kept != sorted(ref.getBestCmap()):
+        subset_font(ref, kept)
+    if unify_scripts:
+        _unify_gpos_scripts(ref)
+    if "GSUB" not in ref and "GSUB" in tt:
+        # Core Text shapes a font that has a GSUB table in script runs, and
+        # kerning doesn't cross from one run to the next (π,T): compare
+        # with the base font given an empty GSUB, which shapes alike.
+        ref["GSUB"] = _empty_gsub(tt["GSUB"].table)
+    data = io.BytesIO()
+    ref.save(data)
+    return data.getvalue(), ref
+
+
 def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, seed=1,
            log=print, unify_scripts=False, corpus=()) -> dict[str, tuple[int, int]]:
     """Run every check on a compiled font. Returns {label: (passed, total)}.
@@ -315,24 +489,8 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
     order = tt.getGlyphOrder()
     model = Model(spec, tt.getBestCmap())
     if base:
-        ref = TTFont(base)
-        for tag in DROPPED_TABLES:
-            if tag in ref:
-                del ref[tag]
-        kept = sorted(tt.getBestCmap())
-        if kept != sorted(ref.getBestCmap()):
-            subset_font(ref, kept)
-        if unify_scripts:
-            _unify_gpos_scripts(ref)
-        if "GSUB" not in ref and "GSUB" in tt:
-            # Core Text shapes a font that has a GSUB table in script runs, and
-            # kerning doesn't cross from one run to the next (π,T): compare
-            # with the base font given an empty GSUB, which shapes alike.
-            ref["GSUB"] = _empty_gsub(tt["GSUB"].table)
-        data = io.BytesIO()
-        ref.save(data)
+        ref_data, ref = reference_font(base, tt, unify_scripts)
         ref_order = ref.getGlyphOrder()
-        ref_data = data.getvalue()
         anchored = anchored_pairs(ref)
         ref_gdef = ref["GDEF"].table if "GDEF" in ref else None
         ref_classes = ref_gdef.GlyphClassDef.classDefs if ref_gdef and ref_gdef.GlyphClassDef else None
@@ -372,14 +530,32 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
                 j += 1
         return frozenset(out)
 
-    def check(shaper, text):
-        expect = model.lex(text, cluster_fallback(text) if shaper.falls_back_clusters else frozenset())
+    def drawn(shaper, text):
+        """The shaper's Drawn for a text it was meant to model."""
+        d = shaper.drawn(text, model.cmap, shaper.requested)
+        if d is None:
+            raise ValueError(f"{shaper.name} isn't modeled for {text!r}")
+        return d
+
+    def glyphs_of(shaper, text, d):
+        """The shaped glyphs, less the ruler's own, against the characters
+        they stand for; or an error."""
         glyphs = lexed(shaper.shape(text)[0], order)
-        if len(glyphs) != len(text):
-            return f"glyph count {len(glyphs)} != {len(text)}"
-        for i, (gid, cluster, _, _) in enumerate(glyphs):
+        kept = [i for i in range(len(text)) if i not in d.drop]
+        if len(glyphs) != len(kept):
+            return f"glyph count {len(glyphs)} != {len(kept)}"
+        for (_, cluster, _, _), i in zip(glyphs, kept):
             if cluster != i:
                 return f"cluster mismatch at {i}"
+        return list(zip(kept, glyphs))
+
+    def check(shaper, text):
+        d = drawn(shaper, text)
+        expect = model.lex(d.text, d.missing, d.skip)
+        glyphs = glyphs_of(shaper, text, d)
+        if isinstance(glyphs, str):
+            return glyphs
+        for i, (gid, cluster, _, _) in glyphs:
             exp_state, exp_set = expect[i]
             if exp_state is None:          # char not in font
                 continue
@@ -530,26 +706,47 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
     transitions = [path[s] + rng.choice(reps[k]) + random_text(alphabet)[:rng.randint(0, 8)]
                    for s in path for k in spec.class_names if reps[k] for _ in range(20)]
     # The ruler: a bar under every character from column spec.ruler on,
-    # counting every character but combining marks.
+    # counting every character but combining marks and default-ignorables,
+    # from the start of the line; as each shaper draws characters the font
+    # lacks, from the start of the run, and HarfBuzz gives each .notdef a
+    # column (it can't tell a missing mark from a missing letter).
     gdef = tt["GDEF"].table.GlyphClassDef.classDefs if "GDEF" in tt else {}
+    ruler_differs = {}       # shaper -> lines it counts otherwise than one count over the line
 
-    def is_mark_char(ch):
-        g = model.cmap.get(ord(ch))
-        return gdef.get(g) == 3 if g else unicodedata.category(ch).startswith("M")
-
-    def check_ruler(shaper, text):
-        barred = set()
-        for gid, cluster, _, _ in shaper.shape(text)[0]:
-            name = order[gid] if gid is not None else ""
-            if name == RULER_PREFIX + "_bar" or name.endswith(RULER_SUFFIX):
-                barred.add(cluster)
+    def columns(d, ideal=False):
+        """The characters past the ruler's column, as a shaper counts them;
+        `ideal` counts characters the font lacks as what they are, over the
+        whole line."""
         col, want = 0, set()
-        for i, ch in enumerate(text):
-            if is_mark_char(ch):
+        for i, ch in enumerate(d.text):
+            g = model.cmap.get(ord(ch))
+            if ideal:
+                if within(ord(ch), IGNORABLE) or (gdef.get(g) == 3 if g else unicodedata.category(ch)[0] == "M"):
+                    continue
+            elif i in d.runs:
+                col = 0
+                continue
+            elif i in d.drop or g is not None and gdef.get(g) == 3:
                 continue
             if col >= spec.ruler:
                 want.add(i)
             col += 1
+        return want
+
+    def check_ruler(shaper, text):
+        d = drawn(shaper, text)
+        barred, owner = set(), None
+        for gid, cluster, _, _ in shaper.shape(text)[0]:
+            name = order[gid] if gid is not None else ""
+            if name.endswith(RULER_SUFFIX):
+                barred.add(cluster)          # an underlined space
+            elif name == RULER_PREFIX + "_bar":
+                barred.add(owner)            # under the glyph before it
+            elif not name.startswith(RULER_PREFIX):
+                owner = cluster
+        want = columns(d)
+        if want != columns(Drawn(text), ideal=True):
+            ruler_differs[shaper.name] = ruler_differs.get(shaper.name, 0) + 1
         if barred != want:
             first = min(barred ^ want)
             return f"char {first} {text[first]!r}: bar {'missing' if first in want else 'not wanted'}"
@@ -561,15 +758,6 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
         ruled += ["x" * k for k in range(spec.ruler - 2, spec.ruler + 3)]
         ruled += [" " * spec.ruler + "x", "\u00a0" * (spec.ruler + 1)]
 
-    # Real code, but not lines with characters the font lacks: there the
-    # reference lexer starts over, as browsers do where a fallback font
-    # takes over, while HarfBuzz alone draws a missing space as a space and
-    # skips a missing variation selector. Nor lines with invisible format
-    # characters (U+FEFF), which Core Text leaves out of the glyphs.
-    code = [t for t in corpus if all(ord(c) in model.cmap and unicodedata.category(c) != "Cf" for c in t)]
-    if len(code) < len(corpus):
-        log(f"real code: skipped {len(corpus) - len(code)} of {len(corpus)} lines with characters "
-            "the font lacks or invisible format characters")
 
     # Brackets: lines of nested pairs, with names, strings and comments
     # between them, nested up to a few levels past the font's rounds; some
@@ -612,15 +800,26 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
         special = ["(" * d + "x" + ")" * d for d in range(bk.rounds - 1, bk.rounds + 2)]
         special += ["([)]", ")(", "(]", "{[()()]}", "f(a]b)", "(" * 3, ")" * 3, "x = [", "])", "a(b)c[d]e{f}g"]
 
+    # Characters JetBrains Mono lacks, drawn in different ways (see each
+    # shaper's drawn): a space, U+2011, a variation selector and a word
+    # joiner, an ideograph, an emoji, a combining mark.
+    lacking = ["\u3000", "\u2011", "c\ufe0f", "c\u2060", "\u4e2d", "\U0001f600", "q\u0331"]
+    unknown = [random_text(alphabet + lacking) for _ in range(max(n // 10, 200))]
+    if bk:
+        unknown += [bracket_line().replace(" ", rng.choice(lacking), 1) for _ in range(max(n // 40, 50))]
+    if spec.ruler:
+        ruled_unknown = ["".join(rng.choice(ruled_alphabet + lacking) for _ in range(rng.randint(0, 2 * spec.ruler)))
+                         for _ in range(max(n // 10, 200))]
+
     def check_brackets(shaper, text, on):
         """Each bracket in its depth color or marked unmatched, as the sets in
         `on` say, or as the lexer drew it."""
-        glyphs = lexed(shaper.shape(text)[0], order)
-        missing = cluster_fallback(text) if shaper.falls_back_clusters else frozenset()
-        expect = model.brackets(text, missing, split=shaper.splits_at_fallback)
-        if len(glyphs) != len(text):
-            return f"glyph count {len(glyphs)} != {len(text)}"
-        for i, (gid, cluster, _, _) in enumerate(glyphs):
+        d = drawn(shaper, text)
+        glyphs = glyphs_of(shaper, text, d)
+        if isinstance(glyphs, str):
+            return glyphs
+        expect = model.brackets(d.text, d.missing, split=shaper.splits_at_fallback, skip=d.skip)
+        for i, (gid, cluster, _, _) in glyphs:
             got = bracket_of(order[gid]) if gid is not None else None
             e = expect[i]
             want = (UNMATCHED if e == UNMATCHED and "unmatched" in on
@@ -631,8 +830,25 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
 
     for sname in shapers:
         shaper = SHAPERS[sname](font_data)
+
+        def modeled(texts, what, sh=shaper):
+            """The texts whose characters the font lacks this shaper is known
+            to draw in some way, one glyph each at most."""
+            out = [t for t in texts if sh.drawn(t, model.cmap, sh.requested) is not None
+                   and not recomposed(t, model.cmap)]
+            if len(out) < len(texts):
+                log(f"{sname}: skipped {len(texts) - len(out)} of {len(texts)} {what} with characters "
+                    f"it isn't known to draw in some way, or draws composed or decomposed"
+                    f"{' (sets on)' if sh.requested else ''}")
+            return out
         if spec.ruler:
+            ruler_differs.clear()
             run(f"{sname}: ruler at column {spec.ruler}", ruled, lambda t: check_ruler(shaper, t))
+            run(f"{sname}: ruler at column {spec.ruler}, characters the font lacks",
+                modeled(ruled_unknown, "lines"), lambda t: check_ruler(shaper, t))
+            if ruler_differs.get(sname):
+                log(f"{sname}: on {ruler_differs[sname]} of these lines the ruler counts otherwise than "
+                    "one count over the line would, as the shaper draws the characters the font lacks")
         if bk:
             both = SHAPERS[sname](font_data, features=tuple(sets.values()))
             on = tuple(sets)
@@ -642,6 +858,8 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
             run(f"{sname}: brackets, hand-written cases", hand + special, check_both)
             run(f"{sname}: brackets, nested lines", bracketed, check_both)
             run(f"{sname}: brackets, random cases", fuzz + transitions, check_both)
+            # Real code, lines with characters the font lacks too, where known.
+            code = modeled(corpus, "lines of real code", both)
             if code:
                 run(f"{sname}: brackets, real code", code, check_both)
             sample = hand + special + bracketed[:max(n // 20, 50)] + fuzz[:max(n // 20, 50)]
@@ -655,12 +873,19 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
         run(f"{sname}: hand-written cases", hand, lambda t: check(shaper, t))
         run(f"{sname}: random cases", fuzz, lambda t: check(shaper, t))
         run(f"{sname}: transition cases", transitions, lambda t: check(shaper, t))
+        unknown_here = modeled(unknown, "random lines")
+        run(f"{sname}: characters the font lacks", unknown_here, lambda t: check(shaper, t))
+        if bk:
+            run(f"{sname}: brackets, characters the font lacks", modeled(unknown, "random lines", both), check_both)
         if base:
             ref_shaper = SHAPERS[sname](ref_data)
             pos = lambda t: check_positions(shaper, ref_shaper, t)  # noqa: E731
             run(f"{sname}: positioning, hand-written", hand, pos)
             skipped_marks = skipped_fallback = 0
             run(f"{sname}: positioning, random", fuzz + marked + transitions, pos)
+            if spec.ruler:
+                # Long lines: past the ruler's column, its bar sits between glyphs.
+                run(f"{sname}: positioning, ruled lines", ruled, pos)
             if skipped_marks:
                 log(f"{sname}: skipped {skipped_marks} improvised positions of marks "
                     "the base font has no anchor for")

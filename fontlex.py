@@ -499,13 +499,20 @@ class Model:
                 self.suffixes.setdefault(x, sname)
         self.longest_suffix = max(map(len, self.suffixes), default=0)
 
-    def lex(self, text: str, missing: frozenset[int] = frozenset()) -> list[tuple[str | None, str | None]]:
+    def lex(self, text: str, missing: frozenset[int] = frozenset(),
+            skip: frozenset[int] = frozenset()) -> list[tuple[str | None, str | None]]:
         """Per character: (state it is drawn in, or None for unknown chars;
         word set). `missing` lists more indices to treat as not in the font,
-        e.g. ones the shaper draws from a fallback font anyway."""
+        e.g. ones the shaper draws from a fallback font anyway. `skip` lists
+        characters the shaper passes over, as HarfBuzz does a variation
+        selector the font lacks: they get no state, and the lexer's state,
+        its words and its lookahead carry on across them."""
         states: list[str | None] = []
         prev: str | None = None
         for i, ch in enumerate(text):
+            if i in skip:
+                states.append(None)
+                continue
             g = self.cmap.get(ord(ch))
             if g is None or g not in self.glyph_class or i in missing:
                 states.append(None)
@@ -514,24 +521,25 @@ class Model:
             cur = self.delta[prev if prev is not None else self.spec.start][self.glyph_class[g]]
             states.append(cur)
             prev = cur
+        seen = [i for i in range(len(text)) if i not in skip]
         # Lookahead looks at the next glyph's state before any lookahead
         # applies, because the font's lookahead pass reads ahead of itself.
         if self.lookahead:
             drawn = list(states)
-            for i in range(len(states) - 1):
+            for i, nxt in zip(seen, seen[1:]):
                 la = self.lookahead.get(states[i])  # type: ignore[arg-type]
-                if la and states[i + 1] in la:
-                    drawn[i] = la[states[i + 1]]
+                if la and states[nxt] in la:
+                    drawn[i] = la[states[nxt]]
             states = drawn
         sets: list[str | None] = [None] * len(text)
         ws = self.spec.word_state or self.spec.suffix_state
-        i = 0
-        while i < len(text):
-            if states[i] == ws:
-                j = i
-                while j < len(text) and states[j] == ws:
+        k = 0
+        while k < len(seen):
+            if states[seen[k]] == ws:
+                j = k
+                while j < len(seen) and states[seen[j]] == ws:
                     j += 1
-                run = text[i:j]
+                run = "".join(text[i] for i in seen[k:j])
                 sname = self.words.get(run)
                 # Otherwise the longest listed ending of the run decides.
                 for n in range(min(len(run), self.longest_suffix), 0, -1):
@@ -539,38 +547,43 @@ class Model:
                         break
                     sname = self.suffixes.get(run[-n:])
                 if sname is not None:
-                    sets[i:j] = [sname] * (j - i)
-                i = j
+                    for i in seen[k:j]:
+                        sets[i] = sname
+                k = j
             else:
-                i += 1
+                k += 1
         if self.spec.syllables:
-            sets = self._syllables(text, missing)
+            sets = self._syllables(text, missing, skip)
         return list(zip(states, sets))
 
-    def _syllables(self, text: str, missing: frozenset[int]) -> list[str | None]:
+    def _syllables(self, text: str, missing: frozenset[int], skip: frozenset[int]) -> list[str | None]:
         """Each run of letters, split by the patterns, colored in turn."""
         syl = self.spec.syllables
         letters = set(syl.letters)
         sets: list[str | None] = [None] * len(text)
-        i = 0
-        while i < len(text):
-            g = self.cmap.get(ord(text[i]))
-            if i in missing or self.glyph_class.get(g) not in letters:
-                i += 1
+        seen = [i for i in range(len(text)) if i not in skip]
+
+        def letter(i):
+            return i not in missing and self.glyph_class.get(self.cmap.get(ord(text[i]))) in letters
+        k = 0
+        while k < len(seen):
+            if not letter(seen[k]):
+                k += 1
                 continue
-            j = i
-            while j < len(text) and j not in missing and self.glyph_class.get(self.cmap.get(ord(text[j]))) in letters:
+            j = k
+            while j < len(seen) and letter(seen[j]):
                 j += 1
-            breaks = set(syllable_breaks(text[i:j].lower(), syl.patterns, syl.longest))
+            word = seen[k:j]
+            breaks = set(syllable_breaks("".join(text[i] for i in word).lower(), syl.patterns, syl.longest))
             n = 0
-            for k in range(i, j):
-                n += (k - i) in breaks
-                sets[k] = syl.colors[n % len(syl.colors)]
-            i = j
+            for p, i in enumerate(word):
+                n += p in breaks
+                sets[i] = syl.colors[n % len(syl.colors)]
+            k = j
         return sets
 
     def brackets(self, text: str, missing: frozenset[int] = frozenset(),
-                 split: bool = False) -> list[int | str | None]:
+                 split: bool = False, skip: frozenset[int] = frozenset()) -> list[int | str | None]:
         """Per character: None unless it's a bracket that counts (in a state
         that counts brackets, so not in a string or comment); else its
         pair's nesting depth on the line, modulo the number of depth colors,
@@ -580,14 +593,17 @@ class Model:
         unmatched, so a pair nested deeper than `rounds` is too. Depth counts
         the pairs around a pair, unmatched brackets aside. With `split`,
         characters not in the font (or in `missing`) end the line, as a
-        fallback font starts a new run in Core Text."""
+        fallback font starts a new run in Core Text; ones in `skip` (see
+        lex) don't."""
         b = self.spec.brackets
         out: list[int | str | None] = [None] * len(text)
         if not b:
             return out
         counted = set(self.spec.bracket_states)
         segments: list[list[int]] = [[]]
-        for i, (st, ws) in enumerate(self.lex(text, missing)):
+        for i, (st, ws) in enumerate(self.lex(text, missing, skip)):
+            if i in skip:
+                continue
             if st is None:
                 if split:
                     segments.append([])
@@ -1054,6 +1070,11 @@ def compile_font(spec: Spec, base_path: str | Path, unify_scripts: bool = False,
                      f"# by depth, {unmatched_set} marks the unmatched ones; {spec.brackets.rounds} rounds pair them up.\n")
         for name, (lx, g, tok) in brackets.items():
             glyphmap[name] = {**glyphmap.get(lx, {"base": g, "state": spec.start, "set": None}), "bracket": tok}
+    if bars:
+        skipping = _skip_ruler(font)
+        if skipping:
+            layout_notes.append(f"{skipping} GPOS lookups that see marks were given a mark filtering set "
+                                "without the ruler's glyphs, so they skip them")
 
     # 3. Color.
     tokens: list[str] = []
@@ -1402,7 +1423,9 @@ def _add_ruler(font: TTFont, column: int, alias: dict[str, list[str]], cmap: dic
     glyf[bar] = pen.glyph()
     for n in list(names.values()) + [slot, bar]:
         hmtx[n] = (0, -width if n == bar else 0)
-        classes[n] = 1 if n == bar else 3
+        # Marks, the bar too: kerning that skips marks then sees past them
+        # (_skip_ruler gives the kerning that doesn't a mark filtering set).
+        classes[n] = 3
     for s, u in underlined.items():
         g = Glyph()
         comp = GlyphComponent()
@@ -1411,6 +1434,11 @@ def _add_ruler(font: TTFont, column: int, alias: dict[str, list[str]], cmap: dic
         glyf[u] = g
         hmtx[u] = (hmtx[s][0], 0)
         classes[u] = classes[s]
+    # An underlined space kerns, and takes marks, like the space it copies.
+    # (Whatever can't be aliased was noted for the lexer's variants already.)
+    copies = {s: [u] for s, u in underlined.items()}
+    alias_layout(font, copies)
+    _alias_kern(font, copies)
     glyf[bar].recalcBounds(glyf)
     gid = font.getGlyphID
 
@@ -1482,6 +1510,28 @@ def _add_ruler(font: TTFont, column: int, alias: dict[str, list[str]], cmap: dic
             fr.Feature.LookupCount = len(fr.Feature.LookupListIndex)
     font["GSUB"].table.LookupList.LookupCount = len(lookups)
     return [bar] + list(underlined.values())
+
+
+def _skip_ruler(font: TTFont) -> int:
+    """Make GPOS lookups that see marks skip the ruler's glyphs, so a slot or
+    a bar between two glyphs doesn't split their kerning pair (or cursive
+    connection, or context). A pair, cursive or contextual lookup that
+    neither ignores marks nor filters them by set or attachment class gets
+    a mark filtering set of every mark but the ruler's: other marks it sees
+    as before. Returns how many lookups changed."""
+    if "GPOS" not in font:
+        return 0
+    def kind(lk):
+        return lk.SubTable[0].ExtensionLookupType if lk.LookupType == 9 and lk.SubTable else lk.LookupType
+    lookups = [lk for lk in font["GPOS"].table.LookupList.Lookup
+               if not lk.LookupFlag & (0x0008 | 0x0010 | 0xFF00) and kind(lk) in (2, 3, 7, 8)]
+    if lookups:
+        classes = font["GDEF"].table.GlyphClassDef.classDefs
+        marks = _mark_set(font, [g for g, c in classes.items() if c == 3 and not g.startswith(RULER_PREFIX)])
+        for lk in lookups:
+            lk.LookupFlag |= 0x0010
+            lk.MarkFilteringSet = marks
+    return len(lookups)
 
 
 def _add_brackets(font: TTFont, spec: Spec, lexed: list[tuple[str, str, str]]) -> dict[str, tuple[str, str, str]]:

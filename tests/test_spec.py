@@ -163,8 +163,44 @@ class Lexer(unittest.TestCase):
 
     def test_unknown_character_resets(self):
         m = Model(load(MINIMAL), CMAP)
-        # U+E0000 isn't in the font: the string ends there, as it would on screen.
-        self.assertEqual([st for st, _ in m.lex('"a\U000E0001b')], ["str", "str", None, "ident"])
+        # U+4E2D isn't in the font: the string ends there, as it does where a
+        # fallback font draws it.
+        self.assertEqual([st for st, _ in m.lex('"a\u4e2db')], ["str", "str", None, "ident"])
+
+    def test_characters_drawn_another_way(self):
+        from test_fontlex import CoreText, HarfBuzz
+        m = Model(load(MINIMAL), CMAP)
+
+        def lexed(shaper, text, cmap=CMAP):
+            d = shaper.drawn(text, cmap)
+            model = m if cmap is CMAP else Model(load(MINIMAL), cmap)
+            return [(st, ws) for st, ws in model.lex(d.text, d.missing, d.skip)]
+
+        def states(shaper, text, cmap=CMAP):
+            return [st for st, _ in lexed(shaper, text, cmap)]
+        s, end = "str", "str_end"
+        # A space the font lacks (U+3000): HarfBuzz draws the font's space, so a
+        # string goes on; Core Text draws it from another font, a new run.
+        self.assertEqual(states(HarfBuzz, '"a\u3000b"'), [s] * 4 + [end])
+        self.assertEqual(states(CoreText, '"a\u3000b"'), [s, s, None, "ident", s])
+        # U+2011, which the font lacks, is drawn as U+2010 by both.
+        for shaper in (HarfBuzz, CoreText):
+            self.assertEqual(states(shaper, '"a\u2011b"'), [s] * 4 + [end])
+        # Lacking U+2010 as well, HarfBuzz draws .notdef, which ends the string,
+        # and Core Text a hyphen-minus, which doesn't.
+        bare = {c: g for c, g in CMAP.items() if c != 0x2010}
+        self.assertEqual(states(HarfBuzz, '"a\u2011b"', bare), [s, s, None, "ident", s])
+        self.assertEqual(states(CoreText, '"a\u2011b"', bare), [s] * 4 + [end])
+        # A variation selector or a word joiner the font lacks: both pass over
+        # it, so an identifier goes on, and a listed word is still found.
+        for shaper in (HarfBuzz, CoreText):
+            for mark in ("\ufe0f", "\u2060"):
+                self.assertEqual(lexed(shaper, f"i{mark}f x"),
+                                 [("ident", "keyword"), (None, None), ("ident", "keyword"), ("code", None),
+                                  ("ident", None)])
+        # An ideographic character still ends the string in both.
+        for shaper in (HarfBuzz, CoreText):
+            self.assertEqual(states(shaper, '"a\u4e2db'), [s, s, None, "ident"])
 
     def test_lookahead(self):
         raw = changed(code={"default": "code", "on": {"letter": "ident", "dq": "q"}},
@@ -421,6 +457,8 @@ class Brackets(unittest.TestCase):
         m = Model(load(BRACKETS), CMAP)
         self.assertEqual(m.brackets("(中)"), [0, None, 0])
         self.assertEqual(m.brackets("(中)", split=True), [UNMATCHED, None, UNMATCHED])
+        # A character the shaper passes over doesn't split the line.
+        self.assertEqual(m.brackets("(\ufe0f)", split=True, skip=frozenset({1})), [0, None, 0])
 
     def test_compile_and_verify(self):
         from test_fontlex import verify
@@ -434,6 +472,85 @@ class Brackets(unittest.TestCase):
         self.assertIn("harfbuzz: brackets, nested lines", results)
         for label, (passed, total) in results.items():
             self.assertEqual(passed, total, label)
+
+
+NOTO = ROOT / "fonts" / "NotoSans-Regular.ttf"
+# Pairs Noto Sans kerns, and one with a combining mark between its letters.
+KERNED = ["AV", "To", "Ta", "LT", "Yo", "r.", "f,", "VA", "P.", "y.", "T\u0301o"]
+
+
+def shapers_here():
+    """HarfBuzz, and Core Text on a Mac."""
+    try:
+        import CoreText  # noqa: F401
+        return ("harfbuzz", "coretext")
+    except ImportError:
+        return ("harfbuzz",)
+
+
+class Ruler(unittest.TestCase):
+    def kerning_errors(self, base, column=10, pairs=KERNED):
+        """Kerned pairs at every column from the start of the line to past
+        the ruler's, shaped in the compiled font and in the base font: where
+        a glyph (the ruler's own aside) lands elsewhere."""
+        import io
+        from test_fontlex import SHAPERS, base_name, lexed, reference_font
+        spec = load({**MINIMAL, "ruler": column})
+        res = compile_font(spec, base, unicodes=list(range(0x20, 0x7F)) + [0x301])
+        buf = io.BytesIO()
+        res.font.save(buf)
+        tt = TTFont(io.BytesIO(buf.getvalue()))
+        ref_data, ref = reference_font(base, tt)
+        order, ref_order = tt.getGlyphOrder(), ref.getGlyphOrder()
+        errors = []
+        for name in shapers_here():
+            ours, theirs = SHAPERS[name](buf.getvalue()), SHAPERS[name](ref_data)
+            for pair in pairs:
+                for col in range(column + 4):
+                    text = "x" * col + pair + "oo"
+                    (got, _), (want, _) = ours.shape(text), theirs.shape(text)
+                    got = [(base_name(order[g]), round(x), round(y)) for g, _, x, y in lexed(got, order)]
+                    want = [(ref_order[g], round(x), round(y)) for g, _, x, y in want]
+                    if got != want:
+                        errors.append(f"{name}: {pair!r} at column {col}")
+        return errors
+
+    def test_kerning_survives_the_ruler(self):
+        # Noto Sans's kerning skips marks: the slots are marks, and so must
+        # the bar be, past the column.
+        self.assertEqual(self.kerning_errors(NOTO), [])
+
+    def test_kerning_that_sees_marks(self):
+        # The same kerning in lookups that don't skip marks: they must skip
+        # the ruler's glyphs all the same, and still see real marks.
+        font = TTFont(NOTO)
+        for fr in font["GPOS"].table.FeatureList.FeatureRecord:
+            if fr.FeatureTag == "kern":
+                for i in fr.Feature.LookupListIndex:
+                    font["GPOS"].table.LookupList.Lookup[i].LookupFlag &= ~0x0008
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d, "kerned.ttf")
+            font.save(path)
+            self.assertEqual(self.kerning_errors(path), [])
+
+    def test_kerning_with_spaces(self):
+        # Fonts like Arial kern a space with T, A or Y: the underlined space
+        # past the column must keep those pairs.
+        from fontTools.otlLib import builder
+        font = TTFont(NOTO)
+        gpos = font["GPOS"].table
+        value = builder.buildValue({"XAdvance": -60})
+        pairs = {("space", "T"): (value, None), ("T", "space"): (value, None)}
+        gpos.LookupList.Lookup.append(builder.buildLookup(builder.buildPairPosGlyphs(pairs, font.getReverseGlyphMap())))
+        gpos.LookupList.LookupCount = len(gpos.LookupList.Lookup)
+        for fr in gpos.FeatureList.FeatureRecord:
+            if fr.FeatureTag == "kern":
+                fr.Feature.LookupListIndex.append(gpos.LookupList.LookupCount - 1)
+                fr.Feature.LookupCount = len(fr.Feature.LookupListIndex)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d, "spaced.ttf")
+            font.save(path)
+            self.assertEqual(self.kerning_errors(path, pairs=[" T", "T ", "T T"]), [])
 
 
 if __name__ == "__main__":
