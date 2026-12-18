@@ -202,6 +202,15 @@ class Lexer(unittest.TestCase):
         for shaper in (HarfBuzz, CoreText):
             self.assertEqual(states(shaper, '"a\u4e2db'), [s, s, None, "ident"])
 
+    def test_hand_cases_modeled(self):
+        # The checks give the hand-written cases to every shaper unfiltered,
+        # so each must say how it draws the characters JetBrains Mono lacks.
+        from test_fontlex import HAND_CASES, SHAPERS
+        cmap = TTFont(ROOT / "fonts" / "JetBrainsMono-Regular.ttf").getBestCmap()
+        for name, shaper in SHAPERS.items():
+            for text in HAND_CASES:
+                self.assertIsNotNone(shaper.drawn(text, cmap), f"{name}: {text!r}")
+
     def test_lookahead(self):
         raw = changed(code={"default": "code", "on": {"letter": "ident", "dq": "q"}},
                       q={"default": "code", "on": {"dq": "str"}, "lookahead": {"str": "str"}})

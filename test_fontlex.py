@@ -373,13 +373,13 @@ class DirectWrite:
     @staticmethod
     def drawn(text, cmap, features=()):
         """Characters the font lacks as .notdef, in the same run; not
-        modeled: default-ignorables, spaces or U+2011 the font lacks, and
-        letters it lacks, which may be of another script (an ideograph,
-        say), and so start a script run of their own."""
+        modeled: default-ignorables, and spaces or U+2011 the font lacks.
+        A letter of another script (an ideograph, say) starts a script run
+        of its own, as a Greek or Cyrillic letter the font has does: the
+        checks don't model script runs, and count those lines wrong."""
         for ch in text:
             c = ord(ch)
-            kind = unicodedata.category(ch)
-            if within(c, IGNORABLE) or c not in cmap and (kind == "Zs" or kind[0] == "L" or c == 0x2011):
+            if within(c, IGNORABLE) or c not in cmap and (unicodedata.category(ch) == "Zs" or c == 0x2011):
                 return None
         return Drawn(text)
 
