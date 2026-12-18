@@ -8,15 +8,18 @@ fonts:
 - **French pronunciation**: silent letters faded, nasal vowels violet,
   droppable schwas blue, liaisons bold green with a tie
   ([../french/README.md](../french/README.md)).
+- **French noun genders**: masculine nouns blue, feminine ones red
+  ([../french/genders/README.md](../french/genders/README.md)).
 - **German noun genders**: der blue, die red, das green
   ([../german/README.md](../german/README.md)).
 - **German syllables**: syllables in turn blue and red
   ([../german/syllables/README.md](../german/syllables/README.md)).
 
 By default it matches the page's language (`<html lang>`): English pages get
-the English hints, French pages the French ones, German pages the genders,
-and other pages are left alone. The popup picks a font for every page
-instead, turns the extension off, or off for the current site. Each kind of
+the English hints, French pages the French pronunciation, German pages the
+genders, and other pages are left alone. The popup picks a font for every
+page instead, turns the extension off, or off for the current site; French
+noun genders and German syllables are picked there. Each kind of
 pronunciation hint (stress, reduced vowels and schwas, silent letters, nasal
 vowels, liaisons) can be hidden on its own. Hint colors follow the page's
 background (light or dark palette), or a fixed choice.
@@ -59,9 +62,10 @@ Safari isn't supported: it needs an Xcode wrapper.
   icons (a class with "icon" or "material-symbols", Font Awesome's `fa-`,
   `aria-hidden`). Icon fonts keep their font, so pages keep their buttons.
 - A hidden kind of hint is the font's stylistic set for it (`ss01` to
-  `ss05`, numbered alike in the English and French fonts), which
-  `content.js` puts in a `--fontlex-features` variable on `<html>` and
-  `content.css` applies as `font-feature-settings`.
+  `ss05`, numbered alike in the English and French pronunciation fonts),
+  which `content.js` puts in a `--fontlex-features` variable on `<html>` and
+  `content.css` applies as `font-feature-settings`. The gender and syllable
+  fonts have no such sets, so hiding a hint doesn't change them.
 - The palette is the page's: the first opaque background from `<body>` up
   decides light or dark.
 
@@ -78,9 +82,11 @@ temporary add-on), and checks:
 - that code and an icon font keep their fonts;
 - that the hints are drawn: each palette's hint colors appear in a screenshot;
 - the popup's choices, live, and the site switch;
+- French noun genders, picked in the popup for the French page: both
+  genders' colors appear, in each palette;
 - hiding a kind of hint: its color leaves the screen, the others stay.
 
-All 21 checks pass in each browser; CI runs both on Linux. A live French
+All 24 checks pass in each browser; CI runs both on Linux. A live French
 Wikipedia article also renders in Chromium with its links and icons intact.
 
 ```sh
@@ -104,6 +110,10 @@ the popup's `moz-extension://` page.
   JetBrains Mono (German, monospaced).
 - Only words in the lexicons get hints, and the hints are only as good as
   the fonts' lexicons (see each font's README).
+- A hint that comes from the word before, a French liaison or a French
+  noun's gender from its determiner, is lost where a line wraps between the
+  two words: the browser shapes each line on its own there (*Measured* in
+  Chromium; WebKit does the same, [../french/README.md](../french/README.md)).
 
 ## Licenses
 

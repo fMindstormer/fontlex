@@ -4,7 +4,9 @@ A font that colors French nouns by grammatical gender in any text box:
 masculine nouns **blue**, feminine ones **red**, as in Fontlex German. It shows
 the gender where the text hides it: *l'arbre*, *l'eau*, *les maisons*, *des
 cartables*. Words it isn't sure about stay in the text color.
-`french/genders/demo.html` is a page with the font and its measured accuracy.
+`french/genders/demo.html` is a page with the font and its measured accuracy,
+and the browser extension ([extension/](../../extension/README.md)) draws any
+web page in it.
 
 The font is compiled by `gfont.py` from two word lists that `learn.py` learns
 from Lexique 3.83 and a gender-annotated treebank, Universal Dependencies
@@ -108,6 +110,7 @@ nouns):
 - **Reading markers**, as in Fontlex French ([markers/](../../markers/README.md)):
   U+FE00 right after a word of `context.tsv` with one gender makes it a noun
   and colors it; U+FE01 right after any colored word makes it plain.
+  `markers/annotate.py fr-genders` puts them in with a tagger.
 
 ## How the lists are learned
 
@@ -192,9 +195,15 @@ texts). In WebKit, the demo page's colors follow the palette menu
 - **Words, not sentences**: a word almost always a noun is colored where it
   is a verb (*il place*), and a word colored by a determiner can be an
   adjective (*son soixantième anniversaire*). A noun used as an adjective
-  keeps its own gender (*des villes fantômes*).
+  keeps its own gender (*des villes fantômes*). Reading markers can settle
+  such words, by hand or from a tagger, which is less often right than the
+  lists ([markers/](../../markers/README.md#french-genders)).
 - **Gender changes in use**: Lexique's gender for professions is the
   traditional one (*le professeur*); the font draws *la professeur* blue.
+- **Line breaks**: where a line wraps between a determiner and its noun, a
+  browser shapes the new line on its own, so a noun colored by the
+  determiner (*la* | *date*) is drawn plain; nouns of `words.tsv` keep
+  their color. *Measured* in Chromium.
 
 ## Reproducing
 

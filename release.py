@@ -6,7 +6,9 @@
 
 1. Packs the Relaxed Math demo (math/package_demo.py), copies it, the fonts
    in build/ and the licenses into build/release-<version>/, and writes
-   SHA256SUMS.txt there.
+   SHA256SUMS.txt there. If no release has the Reading Hints extension's
+   version (extension/manifest.json) yet, it packs the extension too
+   (extension/package.py) and adds its two zips.
 2. Checks that the fonts and pages are the commit's, that the zip's page and
    fonts are the repository's and that its README names the version and the
    commit.
@@ -41,6 +43,7 @@ LICENSES = {"LICENSE.txt": "LICENSE", "OFL-JetBrainsMono.txt": "fonts/OFL.txt",
             "OFL-NotoSans.txt": "fonts/OFL-NotoSans.txt",
             "CMUDICT-LICENSE.txt": "english/lexicon/CMUDICT-LICENSE.txt"}
 DEMO = "fontlex-relaxed-math-demo"
+EXTENSION = "fontlex-reading-hints"
 # The file table's rows, in this order; a font not listed gets a TODO row.
 GROUPS = [
     (["Fontlex-RelaxedMath"], "math as typed in plain text"),
@@ -89,11 +92,28 @@ def font_numbers(data):
     return {"glyphs": len(f.getGlyphOrder()), "GSUB": count("GSUB"), "GPOS": count("GPOS")}
 
 
-def gather(version, out):
-    """Pack the demo, copy everything into out, return {name: bytes}."""
+def extension_zips(version):
+    """The Reading Hints extension's zips: for Chromium browsers, for Firefox."""
+    return [f"{EXTENSION}-{version}.zip", f"{EXTENSION}-{version}-firefox.zip"]
+
+
+def extension_release(repo):
+    """The extension's version, and the first published release that has
+    its zip (None if none has)."""
+    version = json.loads((ROOT / "extension" / "manifest.json").read_text())["version"]
+    tags = [r["tag_name"] for r in gh_json("api", f"repos/{repo}/releases?per_page=100")      # newest first
+            if not r["draft"] and any(a["name"] == extension_zips(version)[0] for a in r["assets"])]
+    return version, (tags[-1] if tags else None)
+
+
+def gather(version, out, extension=None):
+    """Pack the demo, and the extension if given its version, copy
+    everything into out, return {name: bytes}."""
     if run("git", "status", "--porcelain", "--", "build", "math/relaxed.html", "math/demo.html"):
         sys.exit("build/ or a demo page differs from the commit: commit them first")
     subprocess.run([sys.executable, "math/package_demo.py", version], cwd=ROOT, check=True)
+    if extension:
+        subprocess.run([sys.executable, "extension/package.py"], cwd=ROOT, check=True)
     if out.exists():
         for p in out.iterdir():
             if p.name not in ("notes.md", "notes.body.md"):
@@ -103,6 +123,8 @@ def gather(version, out):
     for p in sorted((ROOT / "build").glob("Fontlex-*.ttf")) + sorted((ROOT / "build").glob("Fontlex-*.woff2")):
         files[p.name] = p.read_bytes()
     files[f"{DEMO}-{version}.zip"] = (ROOT / "build" / f"{DEMO}-{version}.zip").read_bytes()
+    for name in extension_zips(extension) if extension else []:
+        files[name] = (ROOT / "build" / name).read_bytes()
     for name, src in LICENSES.items():
         files[name] = (ROOT / src).read_bytes()
     for name, data in files.items():
@@ -177,7 +199,7 @@ def ci_runs(repo, commit):
     return latest
 
 
-def notes(version, commit, repo, files, status, previous, runs):
+def notes(version, commit, repo, files, status, previous, runs, extension):
     fonts = sorted({stem(n) for n in files if n.endswith(".ttf")})
     changed = [f for f in fonts if status[f + ".ttf"] != "same" or status[f + ".woff2"] != "same"]
     unchanged = [f for f in fonts if f not in changed]
@@ -203,9 +225,13 @@ def notes(version, commit, repo, files, status, previous, runs):
     lines += [f"- Fontlex {names}" + (";" if licenses_same else "") if unchanged else "- TODO: no font is unchanged"]
     if licenses_same:
         lines += ["- the licenses."]
-    lines += ["", "The Reading Hints browser extension is unchanged: get it from "
-              f"[0.3.0](https://github.com/{repo}/releases/tag/v0.3.0).", "",
-              "### Files", "", "Each font comes as TTF and WOFF2.",
+    ext_version, ext_tag = extension
+    if ext_tag:
+        lines += ["", "The Reading Hints browser extension is unchanged: get it from "
+                  f"[{ext_version}](https://github.com/{repo}/releases/tag/{ext_tag})."]
+    else:
+        lines += ["", f"TODO: what the Reading Hints browser extension {ext_version} brings."]
+    lines += ["", "### Files", "", "Each font comes as TTF and WOFF2.",
               "- **Desktop apps:** install the `.ttf` (open it and choose Install, on Windows or macOS) and pick "
               f"it in the app's font menu. If you have {previous.lstrip('v')}'s installed, replace it.",
               "- **Web pages:** load the `.woff2` with `@font-face`.", "",
@@ -222,6 +248,10 @@ def notes(version, commit, repo, files, status, previous, runs):
             note = "changed: TODO" if rows is rows_changed else "unchanged"
             rows.append(f"| {label} | {what} ({note}) |")
     rows_changed += [f"| `{f}` | TODO: what it is (new) |" for f in fonts if f not in listed]
+    if not ext_tag:
+        rows_changed.append("| " + ", ".join(f"`{n}`" for n in extension_zips(ext_version))
+                            + f" | the Reading Hints browser extension {ext_version}, for Chromium browsers and "
+                            "for Firefox (new: TODO) |")
     lines += rows_changed + rows_same
     lines += ["| `OFL-JetBrainsMono.txt`, `OFL-NotoSans.txt`, `CMUDICT-LICENSE.txt`, `LICENSE.txt` | licenses: "
               "the fonts are modified JetBrains Mono and Noto Sans under the SIL Open Font License 1.1; the code "
@@ -305,7 +335,8 @@ def main():
     repo = re.sub(r"(\.git)?$", "", re.sub(r"^.*github\.com[:/]", "", run("git", "remote", "get-url", "origin")))
     previous = args.previous or gh_json("api", f"repos/{repo}/releases/latest")["tag_name"]
     out = ROOT / "build" / f"release-{args.version}"
-    files = gather(args.version, out)
+    extension = extension_release(repo)
+    files = gather(args.version, out, None if extension[1] else extension[0])
     problems = check_zip(args.version, commit, files[f"{DEMO}-{args.version}.zip"])
     status, gone = compare(files, repo, previous)
     runs = ci_runs(repo, commit)
@@ -320,7 +351,7 @@ def main():
         problems.append("no Checks run for this commit")
     if not (out / "notes.md").exists():
         (out / "notes.md").write_text(f"<!-- title: Fontlex {args.version}: TODO -->\n\n"
-                                      + notes(args.version, commit, repo, files, status, previous, runs))
+                                      + notes(args.version, commit, repo, files, status, previous, runs, extension))
         print(f"wrote {(out / 'notes.md').relative_to(ROOT)}")
     else:
         print(f"kept {(out / 'notes.md').relative_to(ROOT)}")
