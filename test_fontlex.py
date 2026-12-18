@@ -537,15 +537,15 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
             raise ValueError(f"{shaper.name} isn't modeled for {text!r}")
         return d
 
-    def glyphs_of(shaper, text, d):
+    def glyphs_of(shaper, text, d, clusters=True):
         """The shaped glyphs, less the ruler's own, against the characters
-        they stand for; or an error."""
+        they stand for, each in its own cluster if `clusters`; or an error."""
         glyphs = lexed(shaper.shape(text)[0], order)
         kept = [i for i in range(len(text)) if i not in d.drop]
         if len(glyphs) != len(kept):
             return f"glyph count {len(glyphs)} != {len(kept)}"
         for (_, cluster, _, _), i in zip(glyphs, kept):
-            if cluster != i:
+            if clusters and cluster != i:
                 return f"cluster mismatch at {i}"
         return list(zip(kept, glyphs))
 
@@ -815,7 +815,7 @@ def verify(spec, font_data: bytes, base=None, shapers=("harfbuzz",), n=20000, se
         """Each bracket in its depth color or marked unmatched, as the sets in
         `on` say, or as the lexer drew it."""
         d = drawn(shaper, text)
-        glyphs = glyphs_of(shaper, text, d)
+        glyphs = glyphs_of(shaper, text, d, clusters=False)    # DirectWrite gives a mark its base's
         if isinstance(glyphs, str):
             return glyphs
         expect = model.brackets(d.text, d.missing, split=shaper.splits_at_fallback, skip=d.skip)

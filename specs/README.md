@@ -307,10 +307,10 @@ which theme's colors dominate the code box's pixels.
 - The ruler counts characters, not widths, in one shaping run: Chrome
   starts one at a tab, a change of script or an emoji, Safari at a fallback
   font. In Chrome a mark or invisible character the font lacks counts too.
-- Native Windows apps (DirectWrite) also start a new run at a change of script,
-  and otherwise color as HarfBuzz does, brackets included: of this
-  repository's Python, the 22 lines it gets wrong are the 22 with Greek or
-  Cyrillic letters ([engines/README.md](../engines/README.md)).
+- Native Windows apps (DirectWrite, [engines/README.md](../engines/README.md))
+  also start a new run at a change of script, and otherwise color as HarfBuzz
+  does, brackets included: of this repository's Python, they get 26 lines with
+  Greek, Cyrillic or Chinese letters wrong, and 3 with marks in other clusters.
 
 ## Compiler options
 
