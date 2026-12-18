@@ -4,7 +4,9 @@ A font that colors French nouns by grammatical gender in any text box:
 masculine nouns **blue**, feminine ones **red**, as in Fontlex German. It shows
 the gender where the text hides it: *l'arbre*, *l'eau*, *les maisons*, *des
 cartables*. Words it isn't sure about stay in the text color.
-`french/genders/demo.html` is a page with the font and its measured accuracy.
+`french/genders/demo.html` is a page with the font and its measured accuracy,
+and the browser extension ([extension/](../../extension/README.md)) draws any
+web page in it.
 
 The font is compiled by `gfont.py` from two word lists that `learn.py` learns
 from Lexique 3.83 and a gender-annotated treebank, Universal Dependencies
@@ -197,6 +199,10 @@ texts). In WebKit, the demo page's colors follow the palette menu
   traditional one (*le professeur*); the font draws *la professeur* blue.
 
 ## Reproducing
+- **Line breaks**: where a line wraps between a determiner and its noun, a
+  browser shapes the new line on its own, so a noun colored by the
+  determiner (*la* | *date*) is drawn plain; nouns of `words.tsv` keep
+  their color. *Measured* in Chromium.
 
 ```sh
 pip install -r requirements.txt

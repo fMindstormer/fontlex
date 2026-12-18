@@ -13,6 +13,11 @@ html[data-fontlex="fr"] body :not(pre, code, kbd, samp, tt, var, math, svg, pre 
   font-family: "fontlex-hints-fr", system-ui, -apple-system, "Segoe UI", sans-serif !important;
   font-palette: var(--fontlex-palette) !important;
 }
+html[data-fontlex="fr-genders"] body,
+html[data-fontlex="fr-genders"] body :not(pre, code, kbd, samp, tt, var, math, svg, pre *, code *, kbd *, samp *, svg *, [aria-hidden="true"], [aria-hidden="true"] *, [class*="icon" i], [class*="material-symbols" i], [class*="fa-"], [data-icon]) {
+  font-family: "fontlex-hints-fr-genders", system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  font-palette: var(--fontlex-palette) !important;
+}
 html[data-fontlex="de"] body,
 html[data-fontlex="de"] body :not(pre, code, kbd, samp, tt, var, math, svg, pre *, code *, kbd *, samp *, svg *, [aria-hidden="true"], [aria-hidden="true"] *, [class*="icon" i], [class*="material-symbols" i], [class*="fa-"], [data-icon]) {
   font-family: "fontlex-hints-de", system-ui, -apple-system, "Segoe UI", sans-serif !important;

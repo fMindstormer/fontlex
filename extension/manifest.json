@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Fontlex Reading Hints",
-  "version": "0.3.0",
-  "description": "Read any web page in a hint font: English or French pronunciation, German noun genders or syllables.",
+  "version": "0.4.0",
+  "description": "Read any web page in a hint font: English or French pronunciation, French or German noun genders, German syllables.",
   "permissions": ["storage", "activeTab"],
   "action": {
     "default_popup": "popup.html",
