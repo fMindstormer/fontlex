@@ -204,6 +204,12 @@ texts). In WebKit, the demo page's colors follow the palette menu
   browser shapes the new line on its own, so a noun colored by the
   determiner (*la* | *date*) is drawn plain; nouns of `words.tsv` keep
   their color. *Measured* in Chromium.
+- **Typing in Chrome**: in a text box, a noun colored by the determiner
+  before it stays plain when it is typed key by key (*la porte*), though
+  the same text set at once is colored; resizing the box doesn't fix it.
+  Nouns of `words.tsv` keep their color, and WebKit colors the typed text
+  too. *Measured* in Chrome for Testing 156 and WebKit 27.2; not yet
+  checked in Firefox.
 
 ## Reproducing
 
