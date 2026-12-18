@@ -2,7 +2,9 @@
 
     python -m unittest discover tests
 
-Skipped unless spaCy and the models are installed (markers/README.md).
+The tests that run a tagger are skipped unless spaCy and the models are
+installed (markers/README.md). Those of fr-genders with the tags given run
+without them, and check what Fontlex French Genders draws in HarfBuzz.
 """
 
 import importlib.util
@@ -50,6 +52,79 @@ class Placement(unittest.TestCase):
 
     def test_french(self):
         self.check("fr")
+
+
+# fr-genders with the tags given: a text, its tagged words in order (word/TAG;
+# a word left out has no tag) and the text marked, ⁰ for U+FE00, ¹ for U+FE01.
+GENDER_CASES = [
+    ("personne ne place les chaises", "personne/PRON ne/ADV place/VERB les/DET chaises/NOUN",
+     "personne ne place¹ les chaises"),                        # a listed noun as a verb: plain
+    ("une association qui œuvre pour la paix", "association/NOUN œuvre/VERB paix/NOUN",
+     "une association qui œuvre¹ pour la paix"),
+    ("un état vassal", "état/NOUN vassal/ADJ", "un état vassal¹"),           # as an adjective
+    ("les deux ensemble", "deux/NUM ensemble/ADV", "les deux ensemble¹"),   # colored by les
+    ("en partie", "en/ADP partie/NOUN", "en partie⁰"),        # a context noun, no determiner
+    ("la date limite", "date/NOUN limite/NOUN", "la date⁰ limite⁰"),   # limite⁰ alone uncolors date
+    ("son soixantième anniversaire", "soixantième/ADJ anniversaire/NOUN", "son soixantième¹ anniversaire⁰"),
+    ("deux milliards de dollars", "milliards/NUM dollars/NOUN", "deux milliards de dollars"),   # NUM: as drawn
+    ("les tours de la ville", "tours/NOUN ville/NOUN", "les tours de la ville"),   # two genders: no marker helps
+    ("La Porte", "Porte/NOUN", "La Porte"),                   # capitalized: never colored
+    ("Le week-end, la porte", "week-end/NOUN porte/NOUN", "Le week-end, la porte"),   # as drawn already
+    ("ce jour-là, le chef-d'œuvre", "jour/VERB chef-d'œuvre/VERB", "ce jour¹-là, le chef-d'œuvre¹"),   # a compound whole
+    ("un rendez-vous, un chef-d'œuvre", "rendez/VERB -vous/PRON chef-d'/NOUN œuvre/VERB",
+     "un rendez-vous, un chef-d'œuvre"),                     # part of a compound says nothing of it
+    ("les portes", "port/VERB", "les portes"),                # not a word's end: no marker
+]
+
+
+def tagged(text, words):
+    """(start, end, tag) of each word/TAG, found in order in text."""
+    out, at = [], 0
+    for item in words.split():
+        word, tag = item.rsplit("/", 1)
+        i = text.index(word, at)
+        out.append((i, i + len(word), tag))
+        at = i + len(word)
+    return out
+
+
+class Genders(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.a = annotate.GenderAnnotator()
+        model = cls.a.font
+        data = (ROOT / "build" / "Fontlex-French-Genders.ttf").read_bytes()
+        model.use_font(data)
+        cls.view = model.View(data, model.test_fontlex.SHAPERS["harfbuzz"](data))
+
+    def test_placement(self):
+        for text, words, want in GENDER_CASES:
+            marked = self.a.mark(text, tagged(text, words))
+            self.assertEqual(marked, want.replace("⁰", "︀").replace("¹", "︁"), text)
+            self.assertEqual(annotate.strip(marked), text)
+
+    def test_the_font_draws_it(self):
+        """In HarfBuzz, each marked text in the colors the model gives, and
+        each tagged word as its tag asks, but those no marker can settle."""
+        cannot = {"tours", "Porte", "port", "rendez", "-vous", "chef-d'", "œuvre"}
+        for text, words, _ in GENDER_CASES:
+            marked = self.a.mark(text, tagged(text, words))
+            self.assertEqual(self.view.colors(marked), self.a.font.expected(marked, self.a.lex), marked)
+            drawn = self.a.drawn(marked)
+            for start, end, tag in tagged(text, words):
+                if tag != "NUM" and text[start:end] not in cannot:
+                    self.assertEqual(drawn[end - 1] != ".", tag in annotate.NOUN_TAGS, (text, text[start:end]))
+
+    def test_with_a_tagger(self):
+        if not installed("fr-genders"):
+            self.skipTest(f"spaCy or {annotate.LANGS['fr-genders'][1]} is not installed")
+        letters = self.a.font.LETTERSET
+        for text in (ROOT / "french" / "genders" / "sample.txt").read_text(encoding="utf-8").splitlines():
+            marked = self.a.annotate(text)
+            self.assertEqual(annotate.strip(marked), text)
+            for m in re.finditer("[︀︁]", marked):
+                self.assertIn(marked[m.start() - 1], letters, marked)
+                self.assertNotIn(marked[m.end():m.end() + 1], letters, marked)
 
 
 if __name__ == "__main__":

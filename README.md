@@ -364,7 +364,7 @@ tracked font and page byte for byte, so `git status` afterwards shows nothing.
 | `math/` | the math fonts, LaTeX and the relaxed notation: layout models, passes with a simulator, compiler, verification, demos |
 | `english/` | the English pronunciation-hint font: aligner, lexicon, compiler, verification, demo, review sheet; and `english/syllables/` |
 | `french/` | the French pronunciation-hint font, with liaison: aligner, lexicon, compiler, verification, demo; `french/genders/`, French noun genders |
-| `markers/` | invisible reading markers for noun/verb pairs, and a spaCy script that adds them |
+| `markers/` | invisible reading markers for noun/verb pairs and French noun genders, and a spaCy script that adds them |
 | `extension/` | a browser extension that draws web pages in the learner fonts, with its Chromium and Firefox test |
 | `docs/images/` | the screenshots above, of the demo pages in WebKit |
 | `.github/workflows/` | CI (`./check.sh` on Ubuntu, byte-identical rebuild), the math fonts in Chromium and Firefox on Linux and Windows, and the GitHub Pages deploy |

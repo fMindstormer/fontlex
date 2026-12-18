@@ -36,6 +36,22 @@ convention, not a Unicode standard. Unicode registers variation sequences
 only for particular base characters, and a letter followed by U+FE00 isn't
 one of them, though the fonts list it. Text marked this way is meant for these fonts.
 
+## In Fontlex French Genders
+
+[Fontlex French Genders](../french/genders/README.md) colors nouns by
+gender, and reads the two characters as "a noun" and "not a noun":
+
+| Character | Right after | The word is drawn | Example |
+|---|---|---|---|
+| U+FE00 | a word of its context list with one gender | in its gender's color | *en partie*`U+FE00`: *partie* red |
+| U+FE01 | any word the font colors | plain | *la police enquête*`U+FE01`: *enquête* plain |
+
+On a pair word that French Genders lists too, the two French fonts read a
+marker alike: in *ils président*`U+FE01`, *président* is a verb in one and
+plain in the other. But the genders font takes markers after other words
+too, and its U+FE00 doesn't stand for an adjective, so mark a text for the
+font that will show it.
+
 ## Marking text with a tagger
 
 `annotate.py` marks a text with spaCy's tagger:
@@ -44,11 +60,20 @@ one of them, though the fonts list it. Text marked this way is meant for these f
 pip install spacy
 python -m spacy download en_core_web_sm      # French: fr_core_news_lg
 python markers/annotate.py en < text.txt > marked.txt
+python markers/annotate.py fr-genders < texte.txt > marque.txt    # for French Genders
 python markers/annotate.py en --strip < marked.txt    # remove the markers
 ```
 
 Nouns and proper nouns take the noun reading, and so do adjectives in
 French (*un homme content*). Verbs and auxiliaries take the verb reading.
+
+For French Genders, the script asks the font's reference model
+(`french/genders/verify.py`, which the font matches in HarfBuzz and Core
+Text) what the font draws. It puts a marker in only where the tagger
+disagrees and the marker settles it: U+FE01 after a colored word tagged a
+verb, an adjective, an adverb, a pronoun or another word that isn't a noun,
+U+FE00 after a plain word tagged a noun. A word tagged a number (*deux
+milliards*), a symbol or a foreign word keeps the font's color.
 
 ## How often it's right
 

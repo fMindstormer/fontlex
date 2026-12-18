@@ -110,6 +110,7 @@ nouns):
 - **Reading markers**, as in Fontlex French ([markers/](../../markers/README.md)):
   U+FE00 right after a word of `context.tsv` with one gender makes it a noun
   and colors it; U+FE01 right after any colored word makes it plain.
+  `markers/annotate.py fr-genders` puts them in with a tagger.
 
 ## How the lists are learned
 
@@ -194,15 +195,16 @@ texts). In WebKit, the demo page's colors follow the palette menu
 - **Words, not sentences**: a word almost always a noun is colored where it
   is a verb (*il place*), and a word colored by a determiner can be an
   adjective (*son soixantième anniversaire*). A noun used as an adjective
-  keeps its own gender (*des villes fantômes*).
+  keeps its own gender (*des villes fantômes*). Markers from a tagger can
+  settle such words (`markers/annotate.py fr-genders`).
 - **Gender changes in use**: Lexique's gender for professions is the
   traditional one (*le professeur*); the font draws *la professeur* blue.
-
-## Reproducing
 - **Line breaks**: where a line wraps between a determiner and its noun, a
   browser shapes the new line on its own, so a noun colored by the
   determiner (*la* | *date*) is drawn plain; nouns of `words.tsv` keep
   their color. *Measured* in Chromium.
+
+## Reproducing
 
 ```sh
 pip install -r requirements.txt
