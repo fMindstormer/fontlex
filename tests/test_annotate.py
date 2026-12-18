@@ -55,25 +55,30 @@ class Placement(unittest.TestCase):
 
 
 # fr-genders with the tags given: a text, its tagged words in order (word/TAG;
-# a word left out has no tag) and the text marked, ⁰ for U+FE00, ¹ for U+FE01.
+# a word left out has no tag), the text marked by default and with --nouns,
+# ⁰ for U+FE00, ¹ for U+FE01.
 GENDER_CASES = [
     ("personne ne place les chaises", "personne/PRON ne/ADV place/VERB les/DET chaises/NOUN",
-     "personne ne place¹ les chaises"),                        # a listed noun as a verb: plain
+     "personne ne place¹ les chaises", "personne ne place¹ les chaises"),   # a listed noun as a verb: plain
     ("une association qui œuvre pour la paix", "association/NOUN œuvre/VERB paix/NOUN",
-     "une association qui œuvre¹ pour la paix"),
-    ("un état vassal", "état/NOUN vassal/ADJ", "un état vassal¹"),           # as an adjective
-    ("les deux ensemble", "deux/NUM ensemble/ADV", "les deux ensemble¹"),   # colored by les
-    ("en partie", "en/ADP partie/NOUN", "en partie⁰"),        # a context noun, no determiner
-    ("la date limite", "date/NOUN limite/NOUN", "la date⁰ limite⁰"),   # limite⁰ alone uncolors date
-    ("son soixantième anniversaire", "soixantième/ADJ anniversaire/NOUN", "son soixantième¹ anniversaire⁰"),
-    ("deux milliards de dollars", "milliards/NUM dollars/NOUN", "deux milliards de dollars"),   # NUM: as drawn
-    ("les tours de la ville", "tours/NOUN ville/NOUN", "les tours de la ville"),   # two genders: no marker helps
-    ("La Porte", "Porte/NOUN", "La Porte"),                   # capitalized: never colored
-    ("Le week-end, la porte", "week-end/NOUN porte/NOUN", "Le week-end, la porte"),   # as drawn already
-    ("ce jour-là, le chef-d'œuvre", "jour/VERB chef-d'œuvre/VERB", "ce jour¹-là, le chef-d'œuvre¹"),   # a compound whole
+     "une association qui œuvre¹ pour la paix", "une association qui œuvre¹ pour la paix"),
+    ("un état vassal", "état/NOUN vassal/ADJ", "un état vassal¹", "un état vassal¹"),     # as an adjective
+    ("les deux ensemble", "deux/NUM ensemble/ADV", "les deux ensemble¹", "les deux ensemble¹"),   # colored by les
+    ("en partie", "en/ADP partie/NOUN", "en partie", "en partie⁰"),   # a context noun, no determiner
+    ("la date limite", "date/NOUN limite/NOUN", "la date limite", "la date⁰ limite⁰"),   # limite⁰ alone uncolors date
+    ("son soixantième anniversaire", "soixantième/ADJ anniversaire/NOUN",
+     "son soixantième¹ anniversaire", "son soixantième¹ anniversaire⁰"),
+    ("deux milliards de dollars", "milliards/NUM dollars/NOUN",
+     "deux milliards de dollars", "deux milliards de dollars"),               # NUM: as the font draws it
+    ("les tours de la ville", "tours/NOUN ville/NOUN",
+     "les tours de la ville", "les tours de la ville"),                       # two genders: no marker helps
+    ("La Porte", "Porte/NOUN", "La Porte", "La Porte"),                       # capitalized: never colored
+    ("Le week-end, la porte", "week-end/NOUN porte/NOUN", "Le week-end, la porte", "Le week-end, la porte"),
+    ("ce jour-là, le chef-d'œuvre", "jour/VERB chef-d'œuvre/VERB",
+     "ce jour¹-là, le chef-d'œuvre¹", "ce jour¹-là, le chef-d'œuvre¹"),       # a compound whole
     ("un rendez-vous, un chef-d'œuvre", "rendez/VERB -vous/PRON chef-d'/NOUN œuvre/VERB",
-     "un rendez-vous, un chef-d'œuvre"),                     # part of a compound says nothing of it
-    ("les portes", "port/VERB", "les portes"),                # not a word's end: no marker
+     "un rendez-vous, un chef-d'œuvre", "un rendez-vous, un chef-d'œuvre"),   # part of a compound says nothing
+    ("les portes", "port/VERB", "les portes", "les portes"),                  # not a word's end: no marker
 ]
 
 
@@ -98,22 +103,26 @@ class Genders(unittest.TestCase):
         cls.view = model.View(data, model.test_fontlex.SHAPERS["harfbuzz"](data))
 
     def test_placement(self):
-        for text, words, want in GENDER_CASES:
-            marked = self.a.mark(text, tagged(text, words))
-            self.assertEqual(marked, want.replace("⁰", "︀").replace("¹", "︁"), text)
-            self.assertEqual(annotate.strip(marked), text)
+        for text, words, *wants in GENDER_CASES:
+            for nouns, want in zip((False, True), wants):
+                marked = self.a.mark(text, tagged(text, words), nouns)
+                self.assertEqual(marked, want.replace("⁰", "︀").replace("¹", "︁"), (text, nouns))
+                self.assertEqual(annotate.strip(marked), text)
 
     def test_the_font_draws_it(self):
-        """In HarfBuzz, each marked text in the colors the model gives, and
-        each tagged word as its tag asks, but those no marker can settle."""
+        """In HarfBuzz, each marked text in the colors the model gives. With
+        --nouns each tagged word is drawn as its tag asks, but those no
+        marker can settle; by default, no word the tagger calls something
+        else stays colored."""
         cannot = {"tours", "Porte", "port", "rendez", "-vous", "chef-d'", "œuvre"}
-        for text, words, _ in GENDER_CASES:
-            marked = self.a.mark(text, tagged(text, words))
-            self.assertEqual(self.view.colors(marked), self.a.font.expected(marked, self.a.lex), marked)
-            drawn = self.a.drawn(marked)
-            for start, end, tag in tagged(text, words):
-                if tag != "NUM" and text[start:end] not in cannot:
-                    self.assertEqual(drawn[end - 1] != ".", tag in annotate.NOUN_TAGS, (text, text[start:end]))
+        for text, words, *_ in GENDER_CASES:
+            for nouns in (False, True):
+                marked = self.a.mark(text, tagged(text, words), nouns)
+                self.assertEqual(self.view.colors(marked), self.a.font.expected(marked, self.a.lex), marked)
+                drawn = self.a.drawn(marked)
+                for start, end, tag in tagged(text, words):
+                    if tag != "NUM" and text[start:end] not in cannot and (nouns or tag not in annotate.NOUN_TAGS):
+                        self.assertEqual(drawn[end - 1] != ".", tag in annotate.NOUN_TAGS, (text, text[start:end]))
 
     def test_with_a_tagger(self):
         if not installed("fr-genders"):

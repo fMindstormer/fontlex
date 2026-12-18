@@ -195,8 +195,9 @@ texts). In WebKit, the demo page's colors follow the palette menu
 - **Words, not sentences**: a word almost always a noun is colored where it
   is a verb (*il place*), and a word colored by a determiner can be an
   adjective (*son soixantième anniversaire*). A noun used as an adjective
-  keeps its own gender (*des villes fantômes*). Markers from a tagger can
-  settle such words (`markers/annotate.py fr-genders`).
+  keeps its own gender (*des villes fantômes*). Reading markers can settle
+  such words, by hand or from a tagger, which is less often right than the
+  lists ([markers/](../../markers/README.md#french-genders)).
 - **Gender changes in use**: Lexique's gender for professions is the
   traditional one (*le professeur*); the font draws *la professeur* blue.
 - **Line breaks**: where a line wraps between a determiner and its noun, a

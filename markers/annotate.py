@@ -3,7 +3,7 @@
 
     python markers/annotate.py en < text.txt > marked.txt
     python markers/annotate.py fr --model fr_core_news_lg < texte.txt > marque.txt
-    python markers/annotate.py fr-genders < texte.txt > marque.txt
+    python markers/annotate.py fr-genders [--nouns] < texte.txt > marque.txt
     python markers/annotate.py en --strip < marked.txt
     python markers/annotate.py en --score en_ewt-ud-test.conllu
 
@@ -25,15 +25,17 @@ characters its own way: U+FE00 right after a word of its context list with
 one gender colors it as a noun, U+FE01 right after any colored word draws it
 plain. The script asks the font's reference model (french/genders/verify.py)
 what the font draws, and puts a marker in only where the tagger disagrees
-and the marker changes that: U+FE01 after a colored word the tagger calls
-something other than a noun, U+FE00 after a plain word it calls a noun.
+and the marker changes that. By default a word stays colored only if the
+tagger calls it a noun too: U+FE01 after a colored word it calls something
+else. With --nouns, also U+FE00 after a plain word it calls a noun, which
+colors more nouns and more words that aren't (markers/README.md).
 
 --score reads a Universal Dependencies treebank and prints how often the
 cue rule, the tagger and this script's choice decide a pair word and how
 often they're right, against the treebank's parts of speech. For
 fr-genders, it prints how many of the treebank's nouns the font colors and
-colors right, with no markers, with this script's and with markers from
-the treebank's own parts of speech.
+colors right, with no markers, with this script's (without and with
+--nouns) and with both markers from the treebank's own parts of speech.
 """
 
 import argparse
@@ -151,15 +153,17 @@ def genders_model():
 
 
 class GenderAnnotator:
-    """Markers for Fontlex French Genders: U+FE00 after a word the tagger
-    calls a noun and the font leaves plain, U+FE01 after a word it calls
-    something else and the font colors, each only where the font's model
-    says the marker changes the word's color that way."""
+    """Markers for Fontlex French Genders: U+FE01 after a word the font
+    colors and the tagger calls something other than a noun, and with
+    `nouns`, U+FE00 after a word the tagger calls a noun and the font leaves
+    plain; each only where the font's model says the marker changes the
+    word's color that way."""
 
-    def __init__(self, model=None):
+    def __init__(self, model=None, nouns=False):
         self.font = genders_model()
         self.lex = self.font.gfont.Lexicon(self.font.HERE / "lexicon")
         self.model = model or LANGS["fr-genders"][1]
+        self.nouns = nouns
         self._nlp = None
 
     @property
@@ -174,11 +178,13 @@ class GenderAnnotator:
         left out: m, f, or . for plain."""
         return "".join(c for c, ch in zip(self.font.expected(text, self.lex), text) if ch not in READINGS)
 
-    def mark(self, text, tags):
+    def mark(self, text, tags, nouns=None):
         """`text`, which has no markers, with markers, from (start, end, part
-        of speech) of its words, as a tagger gives them. A word's tag counts
-        only if the word covers the font's word, or the colored compound,
-        and ends with it: rendez and -vous alone say nothing of rendez-vous."""
+        of speech) of its words, as a tagger gives them; `nouns` (default
+        self.nouns) adds U+FE00. A word's tag counts only if the word covers
+        the font's word, or the colored compound, and ends with it: rendez
+        and -vous alone say nothing of rendez-vous."""
+        nouns = self.nouns if nouns is None else nouns
         letters, drawn = self.font.LETTERSET, self.drawn(text)
 
         def inside(i):      # text[i] is a hyphen or apostrophe in a colored compound
@@ -193,7 +199,7 @@ class GenderAnnotator:
                 first -= 1
             if first < start:
                 continue
-            if pos in NOUN_TAGS:
+            if pos in NOUN_TAGS and nouns:
                 want[end] = True
             elif pos in OTHER_TAGS:
                 want[end] = False
@@ -225,14 +231,19 @@ class GenderAnnotator:
 
     def annotate(self, text):
         text = strip(text)
-        return self.mark(text, [(t.idx, t.idx + len(t.text), t.pos_) for t in self.nlp(text)])
+        return self.mark(text, self.tags(text))
+
+    def tags(self, text):
+        return [(t.idx, t.idx + len(t.text), t.pos_) for t in self.nlp(text)]
 
     def score(self, conllu):
         """Nouns colored and right in a treebank: with no markers, with this
-        script's, and with markers from the treebank's own parts of speech,
-        counted as french/genders/evaluate.py counts them."""
+        script's (without and with --nouns), and with both markers from the
+        treebank's own parts of speech, counted as
+        french/genders/evaluate.py counts them."""
         genders = {"Masc": "m", "Fem": "f"}
-        stats = {name: Counter() for name in ("no markers", "this script", "treebank tags")}
+        names = ("no markers", "this script", "with --nouns", "treebank tags")
+        stats = {name: Counter() for name in names}
         for text, toks in read_sentences(conllu):
             spans, at = [], 0
             for form, _, _ in toks:
@@ -242,10 +253,14 @@ class GenderAnnotator:
                 spans.append((i, i + len(form)))
                 at = i + len(form)
             else:
-                marked = {"no markers": text, "this script": self.annotate(text),
-                          "treebank tags": self.mark(text, [(a, b, upos) for (a, b), (_, upos, _) in zip(spans, toks)])}
+                tags = self.tags(text)
+                marked = {"no markers": text, "this script": self.mark(text, tags, False),
+                          "with --nouns": self.mark(text, tags, True),
+                          "treebank tags": self.mark(text, [(a, b, upos) for (a, b), (_, upos, _) in zip(spans, toks)],
+                                                     True)}
                 for name, m in marked.items():
                     drawn, n = self.drawn(m), stats[name]
+                    n["markers"] += sum(ch in READINGS for ch in m)
                     for (form, upos, feats), (a, b) in zip(toks, spans):
                         last = max((k for k in range(a, b) if text[k] in self.font.LETTERSET), default=None)
                         got = drawn[last] if last is not None and drawn[last] != "." else None
@@ -256,20 +271,20 @@ class GenderAnnotator:
                             n["right"] += got == gold
                         elif got and upos != "NOUN":
                             n["others"] += 1
-                stats["this script"]["markers"] += len(re.findall("[︀︁]", marked["this script"]))
                 continue
             stats["no markers"]["skipped"] += 1
         nouns = stats["no markers"]["nouns"]
         print(f"{nouns} nouns with a gender in {Path(conllu).name} ({stats['no markers']['skipped']} sentences "
-              f"skipped); this script put in {stats['this script']['markers']} markers")
+              f"skipped), tagger {self.model} {self.nlp.meta['version']}")
         for name, n in stats.items():
             print(f"  {name:13} nouns colored {n['colored'] / max(1, nouns):.1%}, colored nouns right "
                   f"{n['right'] / max(1, n['colored']):.2%}, all colored words right "
-                  f"{n['right'] / max(1, n['colored'] + n['others']):.2%} ({n['others']} others colored)")
+                  f"{n['right'] / max(1, n['colored'] + n['others']):.2%} ({n['others']} others colored), "
+                  f"{n['markers']} markers")
 
 
-def annotator(lang, model=None):
-    return GenderAnnotator(model) if lang == "fr-genders" else Annotator(lang, model)
+def annotator(lang, model=None, nouns=False):
+    return GenderAnnotator(model, nouns) if lang == "fr-genders" else Annotator(lang, model)
 
 
 def insert(text, markers):
@@ -340,11 +355,15 @@ def main():
     ap.add_argument("--model", help=f"a spaCy model (default {', '.join(f'{k}: {v[1]}' for k, v in LANGS.items())})")
     ap.add_argument("--strip", action="store_true", help="remove the markers instead")
     ap.add_argument("--score", metavar="CONLLU", nargs="+", help="score against UD treebanks instead")
+    ap.add_argument("--nouns", action="store_true",
+                    help="fr-genders: also U+FE00 after a plain word the tagger calls a noun")
     args = ap.parse_args()
     if args.strip:
         sys.stdout.write(strip(sys.stdin.read()))
         return 0
-    marker = annotator(args.lang, args.model)
+    if args.nouns and args.lang != "fr-genders":
+        ap.error("--nouns is for fr-genders")
+    marker = annotator(args.lang, args.model, args.nouns)
     if args.score:
         for path in args.score:
             marker.score(path)
