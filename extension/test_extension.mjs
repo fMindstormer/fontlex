@@ -38,10 +38,13 @@ const PAGES = {
   "/de": `<!doctype html><html lang="de"><meta charset="utf-8"><body><p id="t">Der Hund, die Katze und das Haus.</p></body></html>`,
   "/none": `<!doctype html><html><meta charset="utf-8"><body><p id="t">Les amis sont arrivés.</p></body></html>`,
 };
-// Each palette's colors (frfont.PALETTES, enfont.PALETTES): some must be on screen.
+// Each palette's colors (frfont.PALETTES, enfont.PALETTES, french/genders/palette.yaml):
+// some must be on screen.
 const COLORS = {
   "fr-light": { liaison: [0x16, 0x85, 0x5a], nasal: [0x94, 0x47, 0xb0] },
   "en-dark": { stress: [0xff, 0x7b, 0x7b], reduced: [0x86, 0xa8, 0xe6] },
+  "fr-genders-light": { masc: [0x1f, 0x5f, 0xbf], fem: [0xc2, 0x27, 0x2d] },
+  "fr-genders-dark": { masc: [0x6f, 0xa8, 0xff], fem: [0xff, 0x7b, 0x7b] },
 };
 
 // Each browser behind the same few calls: newPage() gives a page with goto,
@@ -164,7 +167,7 @@ async function colorsOnScreen(page, wanted) {
 const page = await context.newPage();
 await page.goto(`${base}/fr`);
 let s = await state(page);
-check("French page, matched by lang=fr", s.font === "fr" && s.text.replace(/"/g, "").startsWith("fontlex-hints-fr"), s.text);
+check("French page, matched by lang=fr: pronunciation", s.font === "fr" && s.text.replace(/"/g, "").startsWith("fontlex-hints-fr,"), s.text);
 check("light palette on a light background", s.palette === "light");
 check("code keeps its font", !s.code.includes("fontlex"), s.code);
 check("an icon font keeps its font", s.icon.replace(/"/g, "") === "IconFont", s.icon);
@@ -197,6 +200,19 @@ check("popup: French for every page applies live", s.font === "fr");
 await popup.check('input[value="de-syl"]');
 s = await state(page);
 check("popup: German syllables", s.font === "de-syl" && await page.evaluate(() => document.fonts.check("16px fontlex-hints-de-syl")));
+await page.goto(`${base}/fr`);
+await popup.check('input[value="fr-genders"]');
+s = await state(page);
+check("popup: French noun genders, on a French page too", s.font === "fr-genders"
+      && s.text.replace(/"/g, "").startsWith("fontlex-hints-fr-genders,")
+      && await page.evaluate(() => document.fonts.check("16px fontlex-hints-fr-genders")), s.text);
+seen = await colorsOnScreen(page, COLORS["fr-genders-light"]);
+check("French noun genders drawn: masculine and feminine nouns", Object.values(seen).every((n) => n > 20), JSON.stringify(seen));
+await popup.select("#palette", "dark");
+await state(page);
+seen = await colorsOnScreen(page, COLORS["fr-genders-dark"]);
+check("French noun genders in the dark palette", Object.values(seen).every((n) => n > 20), JSON.stringify(seen));
+await popup.select("#palette", "auto");
 await popup.check('input[value="fr"]');
 await popup.select("#palette", "dark");
 s = await state(page);
