@@ -83,12 +83,12 @@ and escapes inside regexes.
    an empty mark, a *slot*, after every glyph that isn't a mark. Two
    left-to-right passes that see only the slots count columns on them: units
    mod 10, then tens. Slots past the column become a bar under their
-   character. A space becomes its own slot instead, since WebKit gives every
-   glyph of a space character a space's width. This is a cascade from
-   [theory/README.md](../theory/README.md#cascades-and-what-else-fits). One
-   counter to 79 would take 81 states, and on variants of every character it
-   would take more glyphs than a font can have. The two counters take 19
-   states and 199 glyphs.
+   character. Both are marks, so kerning that skips marks sees past them,
+   and other kerning gets a mark filtering set that leaves them out. A space
+   becomes its own slot, as WebKit gives every glyph of a space character a
+   space's width. A [cascade](../theory/README.md#cascades-and-what-else-fits):
+   one counter to 79 would take 81 states and more glyphs than a font can
+   have; the two counters take 19 states and 199 glyphs.
 7. **Brackets** (optional), the last passes, in the stylistic sets. A
    substitution turns each bracket the lexer drew in a counting state into
    a temporary mark, and the next passes see only those: they skip base
@@ -109,10 +109,10 @@ and escapes inside regexes.
    all for three pairs and three colors, whatever the depth: depth costs
    lookups, one per round, not glyphs.
 8. **Positioning and metrics.** The base font's GPOS, GDEF and legacy `kern`
-   table are kept, and every variant is added wherever its original glyph
-   appears, so kerning and mark anchors still apply to lexed glyphs. Other
-   per-glyph tables (`hdmx`, `LTSH`, `vmtx`, `VORG`, and `gvar`/`HVAR`/`VVAR`
-   in variable fonts) get entries for the variants too.
+   table are kept, and every variant, the ruler's underlined spaces too, is
+   added wherever its original glyph appears, so kerning and mark anchors
+   still apply. Other per-glyph tables (`hdmx`, `LTSH`, `vmtx`, `VORG`, and
+   `gvar`/`HVAR`/`VVAR` in variable fonts) get entries for the variants too.
 
 For `syllables`, the font marks each word's first and last letter, gives
 every other letter a variant that also records the letter before it, runs
@@ -186,10 +186,10 @@ with `--shaper coretext`, Core Text (Safari, native Mac apps), and checks:
 
 - **States.** Each output glyph's state against `Model.lex`, a direct
   simulation of the spec, over hand-written cases, the spec's examples,
-  20,000 random strings, and transition cases: for each state and class, the
+  20,000 random strings, transition cases (for each state and class, the
   shortest text reaching the state, a character of the class and a random
-  tail, so every transition is exercised (random text rarely reaches the end
-  of `/* */`).
+  tail: random text rarely reaches the end of `/* */`), and random strings
+  with characters the font lacks, as each shaper draws them (below).
 - **Positioning** (with `--base`). Every glyph must sit exactly where the base
   font puts the same glyph, over the same strings plus random strings full of
   combining marks, and for variable fonts also at each axis's minimum and
@@ -199,17 +199,17 @@ with `--shaper coretext`, Core Text (Safari, native Mac apps), and checks:
 - **Color records.** Every glyph meant to be drawn in a token's color has a
   COLR record (shaping alone can't show a missing color table).
 - **Ruler** (if the spec has one). Random lines up to twice the column long,
-  with spaces, no-break spaces and combining marks, must have a bar under
-  exactly the characters past the column. The other checks skip the ruler's
-  glyphs.
+  with spaces, combining marks and characters the font lacks, must have a bar
+  under exactly the characters past the column, as each shaper counts them,
+  and keep the base font's positions. Other checks skip the ruler's glyphs.
 - **Brackets** (if the spec has them). With both stylistic sets on, each
   bracket's color or unmatched mark against `Model.brackets`, and every
   glyph's state as above, over the hand-written cases, random lines of
   nested brackets (names, strings and comments between them, up to three
   levels past `rounds`, some with a bracket dropped, added or of another
-  kind), the random and transition cases, and lines of real code given
-  with `--corpus` (`check.sh` gives this repository's own `.py` or `.js`
-  files, less the few lines with characters the font lacks). A sample runs
+  kind), the random and transition cases, lines with characters the font
+  lacks, and lines of real code given with `--corpus` (`check.sh` gives
+  this repository's own `.py` or `.js` files, all of them). A sample runs
   again with each set alone and with neither, and the ruler and positioning
   checks run again with both on. `Model.brackets` pairs brackets the way
   the font does, round by round; a unit test checks that within the rounds
@@ -219,36 +219,38 @@ Core Text needs two allowances, both reported with counts: it improvises
 positions for marks the base font has no anchor for, but not once a mark or
 its base glyph has been lexed; and around a mark the font lacks, it falls back
 to another font per character cluster, sometimes differently for the compiled
-and the base font.
+and the base font. For characters the font lacks, the checks follow what
+each shaper was seen to do (`drawn` in `test_fontlex.py`): HarfBuzz draws
+most as `.notdef` in the same run, Core Text from another font in a run of
+its own, and lines either draws otherwise are skipped, with counts.
 
 Results with JetBrains Mono, both shapers: everything passes for all four
 specs. Python: 7/7 examples, 33 hand cases, 20,000 random, 1,980 transition,
-41,980 positioning and 2,007 ruler cases; with both bracket sets on, 46
-hand-written lines, 5,000 nested, 21,980 random and transition, and every
-line of this repository's Python (20,231 at 0.5.5), 2,046 lines with
-each set alone and with neither, and again the ruler's cases and 10,046
-positioning cases. JavaScript: 14/14 examples, 40 hand cases, 20,000
-random, 7,840 transition and 47,840 positioning cases; brackets: 53
-hand-written lines, 5,000 nested, 27,840 random and transition, this
-repository's 549 lines of JavaScript, 2,053 with each set alone and with
-neither, and 10,053 positioning cases. German: 12/12
-examples, 38 hand cases, 20,000 random, 180 transition and 40,180
-positioning cases. German syllables: 6/6 examples, 32 hand cases, 20,000
-random, 40 transition and 40,040 positioning cases.
+41,980 positioning and 2,007 ruler cases, positioned too; with both bracket
+sets on, 46 hand-written lines, 5,000 nested, 21,980 random and transition,
+every line of this repository's Python (23,228), 2,046 lines with each set
+alone and with neither, and again the ruler's cases and 10,046 positioning
+cases. JavaScript: 14/14 examples, 40 hand cases, 20,000 random, 7,840
+transition and 47,840 positioning cases; brackets: 53 hand-written lines,
+5,000 nested, 27,840 random and transition, this repository's 572 lines of
+JavaScript, 2,053 with each set alone and with neither, and 10,053
+positioning cases. German: 12/12 examples, 38 hand cases, 20,000 random, 180
+transition and 40,180 positioning cases. German syllables: 6/6 examples, 32
+hand cases, 20,000 random, 40 transition and 40,040 positioning cases. Each
+passes 2,000 random strings with characters the font lacks too (2,500 with
+brackets, and again with the sets on), and Python's ruler 2,000 more.
 
 JavaScript, brackets and all, also passes everything with Arial, Arial
 Black, Times New Roman Italic, STIX Two, SF Pro and Trattatello as base
 fonts, in HarfBuzz and in Core Text, where Arial and Times need
-`--unify-scripts`. One exception: SF Pro has no GDEF glyph classes, so the
-compiler adds the ones HarfBuzz would guess (the bracket passes need them),
-and Core Text then spaces a combining mark the font has no anchor for
-differently (17 of 8,440 random strings). Python passes everything with
-them too but for its ruler, which has three gaps with these fonts: its
-glyphs split kerning pairs (see Known limits), HarfBuzz counts a combining
-mark the font lacks as a column (Arial Black has none), and Core Text
-miscounts with SF Pro. Until brackets came, a base font with no GDEF glyph
-classes (Trattatello, SF Pro) or with a version 1.0 GDEF (Arial, Times)
-didn't compile with a ruler at all.
+`--unify-scripts`, and so does Python, ruler and all, with those (but Arial
+Black in Core Text: Known limits) and with DIN Alternate and Noto Sans
+(which needs `--unify-scripts` too). One exception: SF Pro has no GDEF glyph
+classes, so the compiler adds the ones HarfBuzz would guess (the bracket
+passes need them), and Core Text then spaces a combining mark the font has
+no anchor for differently (101 of JavaScript's 11,840 random strings, 120 of
+Python's 5,980 and 50 of its 207 ruler lines). Before brackets, fonts with
+no GDEF glyph classes or GDEF 1.0 (Arial, Times) didn't compile with a ruler.
 
 How well the German lists match the language is a separate question, which
 `german/evaluate.py` answers against gender-annotated text (see
@@ -299,18 +301,16 @@ which theme's colors dominate the code box's pixels.
   fields. Chrome also ends a run at a tab or a change of script, and Safari
   where a fallback font takes over. Pairs nested deeper than `rounds` on one
   line read as unmatched.
-- The ruler's glyphs sit between characters, so with a base font that
-  kerns they can split a kerning pair: past the column the bar always does,
-  and a kerning lookup that doesn't skip marks stops at the slot after
-  every character. JetBrains Mono has no kerning.
-- The ruler counts within one shaping run as well. Chrome starts a new run
-  at a tab or a change of script (a Cyrillic string, say), and the count
-  starts over there; WebKit counts across scripts. It counts characters, not
-  their widths, so it suits monospace fonts.
-- Native Windows apps (DirectWrite) also start a new run at a change of script,
-  and otherwise color as HarfBuzz does, brackets included: of this
-  repository's Python, the 22 lines it gets wrong are the 22 with Greek or
-  Cyrillic letters ([engines/README.md](../engines/README.md)).
+- The ruler's glyphs are marks, which kerning skips, but Core Text doesn't
+  skip marks in a legacy `kern` table: on a base font that kerns only there
+  (Arial Black, Verdana), each slot splits a pair. JetBrains Mono has none.
+- The ruler counts characters, not widths, in one shaping run: Chrome
+  starts one at a tab, a change of script or an emoji, Safari at a fallback
+  font. In Chrome a mark or invisible character the font lacks counts too.
+- Native Windows apps (DirectWrite, [engines/README.md](../engines/README.md))
+  also start a new run at a change of script, and otherwise color as HarfBuzz
+  does, brackets included: of this repository's Python, they get 26 lines with
+  Greek, Cyrillic or Chinese letters wrong, and 3 with marks in other clusters.
 
 ## Compiler options
 
