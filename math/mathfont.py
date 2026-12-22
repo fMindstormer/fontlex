@@ -44,6 +44,8 @@ import front
 import layout as L
 import program as P
 import relaxed as R
+import ruleorder
+import samples
 
 BASE = os.path.join(HERE, "..", "fonts", "JetBrainsMono-Regular.ttf")
 FINAL = {"glyph", "acc", "radical", "delim", "space", "hid", "root", "qbase", "fendbase", "adv", "dx", "dy", "dxy",
@@ -1569,6 +1571,12 @@ def build_font(font, verbose=False, relaxed=False):
         subtables = sum(len(lk.SubTable) for lk in font.pl.lookups)
         print(f"{len(J)} kinds of token at the end, {len(font.b.order)} glyphs, {len(font.pl.lookups)} GSUB lookups "
               f"({len(font.pool)} pooled), {subtables} subtables, {font.rules} format 2 rules")
+    # (the lookups' filtering sets are numbered after the base font's)
+    font.pl.lookups, font.pl.top, _, added = ruleorder.order(
+        font.pl.lookups, font.pl.top, font.b.gdef_class, [()] * font.pl.first_set + font.pl.mark_sets,
+        font.pl.coverage, [[font.cmap[ord(c)] for c in x if ord(c) in font.cmap] for x in samples.typical(relaxed)])
+    if verbose:
+        print("ordered the rules, adding", ", ".join(f"{n} {what}" for what, n in added.items()))
     # DirectWrite skips reverse chaining lookups inside Extension ones; the
     # relaxed notation's fit outside them once keyed (keyed_rtl).
     gsub = fb.build_gsub(font.pl.lookups, font.pl.top, feature="calt", scripts=("DFLT", "grek", "latn"),

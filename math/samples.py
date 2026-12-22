@@ -222,3 +222,49 @@ RELAXED_EDGES = [
     "(-b+-sqrt(b^2-4ac" + "x" * 6 + "))/(2a)", "(-b+-sqrt(b^2-4ac" + "x" * 7 + "))/(2a)",            # 30, 31
     "sqrt(" + "x" * 24 + ")", "sqrt(" + "x" * 25 + ")",                                             # 30, 31
 ]
+
+# Formulas as people write them, in both notations, and nested ones, which
+# take a shaper the most work: with the lines above, what the fonts' rules
+# are ordered for (ruleorder.py).
+COMMON = [
+    "x=\\frac{-b}{2a}", "\\frac{a+b}{c+d}", "\\sqrt{x^2+y^2}", "\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}",
+    "\\frac{1}{\\sqrt{2\\pi}} e^{-\\frac{z^2}{2}}", "\\int_0^1 x^2 dx = \\frac{1}{3}",
+    "e^{i\\theta} = \\cos\\theta + i\\sin\\theta", "\\binom{n}{k} = \\frac{n!}{k!(n-k)!}",
+    "\\lim_{x\\to 0} \\frac{\\sin x}{x} = 1", "\\vec{F} = m\\vec{a}", "\\hat{y} = \\beta_0 + \\beta_1 x",
+    "a_{n+1} = a_n + d", "\\frac{d}{dx} x^n = n x^{n-1}", "x^2+2x+1=(x+1)^2", "\\left(\\frac{a}{b}\\right)^2",
+    "\\frac{1}{2+\\frac{1}{x}}", "\\sqrt{\\frac{a}{b}}", "\\alpha^2 + \\beta^2 = \\gamma^2", "x \\in \\mathbb{R}",
+    "\\frac{\\partial f}{\\partial x}", "\\bar{x} = \\frac{1}{n}\\sum x_i", "\\log_2 n", "\\overline{z} = a - bi",
+    "|\\vec{v}| = \\sqrt{v_x^2+v_y^2}", "\\frac{x^2}{a^2} + \\frac{y^2}{b^2} = 1", "\\sqrt{\\sqrt{x}+\\sqrt{y}}",
+    "\\frac{x_1}{\\sqrt{x_2}}", "\\frac{\\sqrt{a}}{\\sqrt{b}}", "\\sqrt{\\frac{1}{\\sqrt{x}}}",
+    "\\left(\\frac{\\sqrt{x}}{y}\\right)", "\\binom{\\frac{a}{b}}{c}", "x^{\\frac{1}{n}}",
+    "\\frac{\\hat{x}}{\\bar{y}}",
+]
+RELAXED_COMMON = [
+    "y = ax^2 + bx + c", "x = -b/(2a)", "(x+1)/(x-1)", "1/(x+1) + 1/(x-1)", "c = sqrt(a^2+b^2)", "1/sqrt(2)",
+    "sqrt(3)/2", "1/sqrt(2pi) e^(-z^2/2)", "a_n = a_1 r^(n-1)", "S_n = n(a_1+a_n)/2", "S = a/(1-r)",
+    "(n(n+1)(2n+1))/6", "P = n!/(n-k)!", "log_2(x)", "e^x = 1 + x + x^2/2 + x^3/6",
+    "tan(2x) = (2tan(x))/(1-tan(x)^2)", "F = (kq_1q_2)/r^2", "E = (1/2)kx^2", "E^2 = p^2c^2 + m^2c^4",
+    "f_0 = 1/(2pi sqrt(LC))", "1/C = 1/C_1 + 1/C_2", "R = (R_1R_2)/(R_1+R_2)", "lambda = h/p",
+    "s^2 = (x_1^2+x_2^2)/(n-1)", "t = (bar(x)-mu)/(s/sqrt(n))", "hat(p) = x/n", "hat(y) = b_0 + b_1x",
+    "vec(u)+vec(v)", "vec(AB)/|vec(AB)|", "dot(x)^2/2", "x^(n+1)/(n+1)", "1/(1+x^2)", "(a+b)^2 = a^2 + 2ab + b^2",
+    "(x+y)/2 >= sqrt(xy)", "1/2 + 1/4 + 1/8", "(1/2)/(3/4) = 2/3", "1/(2+1/(2+1/2))", "sqrt(2+sqrt(2))",
+    "sqrt((a+b)/(c+d))", "km/h", "x^2/a^2 + y^2/b^2 = 1", "(x-h)^2 + (y-k)^2 = r^2", "x^(-1) = 1/x", "m/s^2",
+    "a/(b+c/d)", "x_1, x_2, ..., x_n", "1/(a+1/(b+1/(c+d)))", "1/(2-1/(2-1/(2-x)))", "(1/x+1/y)/(1/x-1/y)",
+    "((a+b)/c)/((d-e)/f)", "1/sqrt(a+1/sqrt(b))", "sqrt(1+1/sqrt(2))", "sqrt(sqrt(x)+sqrt(y))", "1/sqrt(sqrt(x)-1)",
+    "sqrt(a/b)/sqrt(c/d)", "sqrt((1/a)/(1/b))", "(x^n/y^n)/(1/z)", "1/(sqrt(x)/(y/z))", "sqrt(x/sqrt(y/z))",
+    "((1/a)/b)/(c/(1/d))", "x^(1/(n+1))/y^(1/n)", "1/(1/a+1/b+1/c)", "(vec(a)/b)/(vec(c)/d)",
+    "(sqrt(x)+1)/(sqrt(x)-1)", "((x+1)/2)^2/((x-1)/2)^2", "bar(x)/sqrt(bar(y)/n)", "1/(x(1+1/x)(1-1/x))",
+    "(sqrt(a/b)-1)/(sqrt(a/b)+1)", "sqrt(1/(1+1/n))", "a/(b/(c/(d/e)))", "(((a/b)/c)/d)/e",
+]
+
+
+def typical(relaxed=False, seed=501):
+    """Lines to order the rules for: the edge cases, random lines (of a
+    seed the tests don't use), and the formulas above, each as it is after
+    every key. More random lines for the relaxed notation, whose font takes
+    a shaper twice the work."""
+    if relaxed:
+        edges, common, rand = RELAXED_EDGES, RELAXED_COMMON, relaxed_lines(2000, seed)
+    else:
+        edges, common, rand = EDGES, COMMON, lines(500, seed)
+    return [x for x in edges + rand + [x[:k] for x in common for k in range(1, len(x) + 1)] if x.strip()]

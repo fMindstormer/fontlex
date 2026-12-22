@@ -110,9 +110,9 @@ by that width. Results on its 563 lines:
 Typing a formula into a text box key by key ends with the same pixels as
 setting the text at once, in all of these browsers (WebKit: Playwright's).
 
-The font has 40,944 glyphs, 1,653 substitution lookups (1,344 of them
-nested lookups shared by every pass, in 3,225 subtables) and 426
-positioning lookups. It is 11.3 MB as TrueType and 1.37 MB as WOFF2. Most
+The font has 40,944 glyphs, 1,669 substitution lookups (1,344 of them
+nested lookups shared by every pass, in 3,333 subtables) and 426
+positioning lookups. It is 11.6 MB as TrueType and 1.41 MB as WOFF2. Most
 glyphs hold a value on a track for a while, and a glyph id goes on to
 another use once no token can hold its value (`Font.recycle`): a later
 value, a two-step pass's go-between (below), or, at the end, a glyph
@@ -124,8 +124,9 @@ constructs of 24 characters, 600 short of OpenType's 65,535; with it,
 character, size and accent, 5,070 of them. As 30 marks of their own,
 placed by positioning, they leave the font 6,428 glyphs smaller (it had
 45,763), its WOFF2 4% smaller and its shaping 3% faster. Shaping takes
-about 0.23 ms per character in HarfBuzz (9 ms for a 40-character line), a
-third more than with 24. A freed glyph already in 700 nested lookups isn't
+about 0.016 ms per character in HarfBuzz (0.75 ms for a line of 47) and
+0.026 ms in Core Text; before the rules were in order of use (Compiling,
+below), 0.24 and 0.33 ms. A freed glyph already in 700 nested lookups isn't
 reused (`Font.unused`): the glyph freed last is the first reused, so one
 glyph was in all 2,000 of them, and the reverse chaining lookups had 1 KB
 to spare before they would go inside extension lookups, which DirectWrite
@@ -144,6 +145,7 @@ extension lookups, by a model of HarfBuzz's packer):
 | `\left(` … `\right)` | +546 | +14 | +78,872 (+6.1%) | 6.8 KB |
 | `\mathbb`, `\dfrac` and the like, `\,` | +144 | +22 | −1,800 | 6.3 KB |
 | The commands' substitutions in the shared pool | 0 | −240 | −12,760 | 10.1 KB |
+| Rules in order of use | 0 | +16 | +42,536 (+3.1%) | 8.5 KB |
 
 A character costs about five subtables, as every chaining rule that can
 see it holds it in a class definition, and a lookup for each symbol's
@@ -208,6 +210,21 @@ does the same with substitutions and positioning:
 
    It keeps the values each kind of token's glyphs can hold, grouped by
    their S track, and compiles rules only for those.
+
+   Last, `ruleorder.py` puts the rules that lines use most first. A shaper
+   tries a glyph's rules in order, and for each it walks to the glyph
+   before, over every track between them; a transducer has a rule for each
+   state, up to hundreds. HarfBuzz tried 106 rules that didn't match for
+   each that did (Relaxed Math: 64), more than half of its work. So the
+   compiler runs the lookups, in Python, on a few thousand lines
+   (`samples.typical`), counts the steps to each rule, and orders the rules
+   by them. Only rules of which at most one can match change places, and a
+   context that no rule names, which went past all of them to the default,
+   gets a rule of its own, so the font draws the same. Now 1 try fails for
+   each that matches, and shaping is 15 times faster in HarfBuzz and 13 in
+   Core Text (Relaxed Math: 9 and 7), for 16 more lookups and a WOFF2 3%
+   larger (21 and 5.5%). `tests/test_ruleorder.py` checks it on random
+   lookups, in HarfBuzz.
 
 The main constraint is OpenType's lookup list. It addresses lookups with
 16-bit offsets, so a font holds only a few thousand lookups, or about
@@ -440,29 +457,29 @@ By screenshot, as for Fontlex Math:
   up there; in Chrome 158's HarfBuzz, every `verify.py` line of 0.5.1's
   font was right. Firefox 158 wasn't rechecked; CI checks Firefox 160.
 
-The font has 53,187 glyphs, 1,411 substitution lookups (844 of them
-nested, in 2,585 subtables) and 409 positioning lookups. It is 13.4 MB as
-TrueType and 1.76 MB as WOFF2. With constructs of 24 characters it had
-47,046 glyphs (61,886 before its drawn marks and two-step passes reused
-glyph ids, and 50,400 before its accents were marks of their own, as
-Fontlex Math's are), 2,217 substitution lookups and 345 positioning ones,
-11.1 MB and 1.56 MB. Its right-to-left passes run on the few kinds of
-value each tells apart (`keyed_rtl` in `mathfont.py`), so their reverse
-chaining lookups come to 40 KB, not 386 KB, and stay out of extension
-lookups, which DirectWrite ignores them inside. They fit only beside few
-other lookups and subtables: HarfBuzz's packer counts 8 bytes for each
-subtable inside an extension lookup, and each lookup's own table, and
-keeps lookups out of them only while that and theirs come to under
-64 KB. At 24 characters that left under 2 KB. At 30 it put 7 of the 51
-into extension lookups, as the nested ones had grown to 2,034 of 2,601:
-the glyph freed last is the first a new value takes, so one glyph was
-reused in nearly every pass, mapped in every nested lookup, each time to
-another glyph, and each new mapping of it took a new lookup. A freed
-glyph that is in 550 nested lookups already now goes unused
-(`Font.unused`), which leaves 844, as many as B's blank is mapped in
-(every pass deriving B maps it to that pass's values), and 5 KB to
-spare. Shaping takes 0.42 ms per character in HarfBuzz, 13% more than with
-constructs of 24 characters.
+The font has 53,187 glyphs, 1,432 substitution lookups (881 of them nested,
+844 of those shared by every pass, in 2,752 subtables) and 409 positioning
+lookups. It is 14.0 MB as TrueType and 1.86 MB as WOFF2. With constructs of
+24 characters it had 47,046 glyphs (61,886 before its drawn marks and
+two-step passes reused glyph ids, and 50,400 before its accents were marks
+of their own, as Fontlex Math's are), 2,217 substitution lookups and 345
+positioning ones, 11.1 MB and 1.56 MB. Its right-to-left passes run on the
+few kinds of value each tells apart (`keyed_rtl` in `mathfont.py`), so
+their reverse chaining lookups come to 40 KB, not 386 KB, and stay out of
+extension lookups, which DirectWrite ignores them inside. They fit only
+beside few other lookups and subtables: HarfBuzz's packer counts 8 bytes
+for each subtable inside an extension lookup, and each lookup's own table,
+and keeps lookups out of them only while that and theirs come to under 64
+KB. At 24 characters that left under 2 KB. At 30 it put 7 of the 51 into
+extension lookups, as the nested ones had grown to 2,034 of 2,601: the
+glyph freed last is the first a new value takes, so one glyph was reused in
+nearly every pass, mapped in every nested lookup, each time to another
+glyph, and each new mapping of it took a new lookup. A freed glyph that is
+in 550 nested lookups already now goes unused (`Font.unused`), which leaves
+844, as many as B's blank is mapped in (every pass deriving B maps it to
+that pass's values), and left 5 KB to spare (11 KB now). Shaping takes
+about 0.045 ms per character in HarfBuzz and 0.072 ms in Core Text; before
+the rules were in order of use, 0.39 and 0.51 ms.
 
 ### Its limits
 

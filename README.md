@@ -181,7 +181,7 @@ the denominator.
 The first compiler needed 178,000 lookup subtables, where the format
 allows a few thousand lookups. Class-based rules, one pool of nested
 lookups shared by every pass, and a two-step substitution for glyphs with
-too many possible successors brought it to 1,653 lookups
+too many possible successors brought it to 1,669 lookups
 ([math/README.md](math/README.md)).
 
 ### Relaxed math: a compiler front end, inside a font

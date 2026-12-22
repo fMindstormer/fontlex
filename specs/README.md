@@ -228,7 +228,7 @@ Results with JetBrains Mono, both shapers: everything passes for all four
 specs. Python: 7/7 examples, 33 hand cases, 20,000 random, 1,980 transition,
 41,980 positioning and 2,007 ruler cases, positioned too; with both bracket
 sets on, 46 hand-written lines, 5,000 nested, 21,980 random and transition,
-every line of this repository's Python (23,228), 2,046 lines with each set
+every line of this repository's Python (23,894), 2,046 lines with each set
 alone and with neither, and again the ruler's cases and 10,046 positioning
 cases. JavaScript: 14/14 examples, 40 hand cases, 20,000 random, 7,840
 transition and 47,840 positioning cases; brackets: 53 hand-written lines,
