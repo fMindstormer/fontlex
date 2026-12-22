@@ -90,10 +90,12 @@ by that width. Results on its 563 lines:
   Canary workflow, December 2026): 561 of 563. The other two, `\vec{αβ}`
   and `\vec{ΥϖB}`, mix Greek and Latin letters inside a construct, which
   these browsers shape as two runs.
-- **Chrome 160** (beta in December 2026): 558. Its HarfBuzz runs out of
-  its shaping budget on 3 more, `\frac{1}{\vec{AB}}`,
-  `\frac{\vec{AB}}{\vec{CD}}` and `\frac{1}{\left(x\right)^2}`, and
-  stops applying lookups (Relaxed Math, below).
+- **Chrome 161** (beta in December 2026, on Linux and Windows; Chrome 160
+  has the same HarfBuzz): 561 too. That HarfBuzz stops applying lookups
+  once a line has used up a budget of work (Relaxed Math, below), which 3
+  lines did before the font's rules were in order of use (Compiling,
+  below): `\frac{1}{\vec{AB}}`, `\frac{\vec{AB}}{\vec{CD}}` and
+  `\frac{1}{\left(x\right)^2}`. Now no line takes more than half of it.
 - **WebKit (macOS 27):** Playwright's build of WebKit 27.2 draws 562 of 563
   the same, Greek letters included. The other is an empty
   `\overrightarrow{}`, an arrowhead that takes no room, which WebKit
@@ -130,8 +132,8 @@ below), 0.24 and 0.33 ms. A freed glyph already in 700 nested lookups isn't
 reused (`Font.unused`): the glyph freed last is the first reused, so one
 glyph was in all 2,000 of them, and the reverse chaining lookups had 1 KB
 to spare before they would go inside extension lookups, which DirectWrite
-ignores them inside (see the relaxed notation below). Now they have 11 KB,
-and the font is 0.4% smaller as WOFF2 and shapes 2% faster.
+ignores them inside (see the relaxed notation below). That gave them 11 KB,
+and made the font 0.4% smaller as WOFF2 and 2% faster to shape.
 
 Since then the font has taken more LaTeX, measured an addition at a time
 (each against the build before it; the last column is how far the
@@ -293,7 +295,7 @@ Linux). A job fails only on others.
   operator and the limit below would have to learn the widest of the
   three before they are placed: passes from right to left, as a
   fraction's pads are, a reverse chaining lookup each at each depth, which
-  the 10 KB the font has left outside extension lookups (DirectWrite,
+  the 8.5 KB the font has left outside extension lookups (DirectWrite,
   below) would hardly hold. `\sum_i^n`, with no braces, has no groups for
   them to work on, either. Nor are big operators drawn larger.
 - Delimiters and a root's sign have three heights, so around a fraction
@@ -430,22 +432,21 @@ By screenshot, as for Fontlex Math:
   393 (Chrome 159 on Linux one more a pixel apart, antialiasing). The other
   25 mix Greek and Latin letters inside a construct. Typing key by key
   ends as setting the text at once does.
-- **Chrome 160** (beta in December 2026): 337 of 393, and the 25 mixing
-  Greek and Latin. Its HarfBuzz, a snapshot between 15.1.0 and 15.2.0,
-  charges each lookup pass and each glyph a context skips over to the
-  buffer's budget of operations (4,096 per character, at least 65,536),
-  and stops applying lookups once it is spent. The other 31 lines spend it
-  and stay text or half laid out, `x=(-b+-sqrt(b^2-4ac))/(2a)`,
-  `sqrt(sqrt(sqrt(x)))` and `vec(AB)/vec(CD)` among them. Most of it goes
-  to chaining lookups that skip base glyphs and all but a few marks, so
-  each match walks the whole construct, and a line that is one construct
-  runs out first: in the quadratic formula, lookup 1,393 spends the last
-  11,458 of 106,496. The lines that fit spend 42% of it in the middle and
-  up to 97% (in Chrome 159's HarfBuzz, 9% and 18%). HarfBuzz 15.2.0 gives
+- **Chrome 161** (beta in December 2026, on Linux and Windows; Chrome 160
+  has the same HarfBuzz): 368 of 393 too, one of them a pixel or two apart
+  on Linux. That HarfBuzz, a snapshot between 15.1.0 and 15.2.0, charges
+  each lookup pass and each glyph a context skips over to the buffer's
+  budget of operations (4,096 per character, at least 65,536), and stops
+  applying lookups once it is spent. Before the font's rules were in order
+  of use (`ruleorder.py`, above), 31 more lines spent it and stayed text
+  or half laid out, `x=(-b+-sqrt(b^2-4ac))/(2a)`, `sqrt(sqrt(sqrt(x)))`
+  and `vec(AB)/vec(CD)` among them: 58% of the work was trying rules that
+  didn't match. Now the lines spend 24% of it in the middle and 71% at
+  most, and none of 5,526 more random lines runs out. Deeper nesting still
+  can: of 490 formulas nested up to 5 deep at random, 2 run out,
+  `(1/(1/(2)))/((y^2)/(x+1))` for one, and 233 did. HarfBuzz 15.2.0 gives
   65,536 per character, at least 524,288, and charges a skipped glyph 1/32
-  ([harfbuzz/harfbuzz#6664](https://github.com/harfbuzz/harfbuzz/pull/6664)):
-  every line then spends at most 2.2% of it. Chrome 161's dev and canary
-  builds still had the snapshot.
+  ([harfbuzz/harfbuzz#6664](https://github.com/harfbuzz/harfbuzz/pull/6664)).
 - **Chrome 158 and Firefox 158:** their HarfBuzz (14.5) mixes up glyph ids
   32,768 apart in a coverage cache, fixed in 14.6.0, and 0.5.0's font drew
   32 and 36 more lines wrong there (1,565 of 5,087 `verify.py` lines in
@@ -490,6 +491,8 @@ the rules were in order of use, 0.39 and 0.51 ms.
   chaining lookups fit outside extension ones at 30 (above).
 - A space inside a construct leaves it as its characters: `(a + b)/2`
   stays text, `(a+b)/2` doesn't.
+- In Chrome 160 and 161, a few deeply nested formulas run out of their
+  HarfBuzz's budget and stay text or half laid out (above).
 - `a/b` on its own stays text (as `w/o` does); `(a)/(b)` or `x = a/b`
   doesn't.
 - Chrome and Firefox shape runs of Greek and Latin letters apart, and a

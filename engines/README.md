@@ -94,9 +94,9 @@ One glyph was in every nested lookup: the glyph freed last is the first
 reused, so it held a value in nearly every pass, and each time its new
 mapping needed a nested lookup that didn't map it yet. A freed glyph in
 550 of them is now passed over (`Font.unused` in `math/mathfont.py`),
-which leaves 844 and 5 KB to spare. Fontlex Math's 19 had 1 KB to spare,
-with the same glyph in all 2,000 of its nested lookups; passing over one
-in 700 leaves 1,344 and 11 KB.
+which leaves 844, and left 5 KB to spare (11 KB now). Fontlex Math's 19 had
+1 KB to spare, with the same glyph in all 2,000 of its nested lookups;
+passing over one in 700 leaves 1,344, and left 11 KB (8.5 KB now).
 
 What still differs in Markdown:
 
