@@ -72,7 +72,12 @@ posts yourself.
    article's "Cost" says that a few deeply nested formulas stay as typed in
    both. Of 490 random ones nested up to 5 deep, 2 did, and all ten samples
    on the Relaxed Math demo page fit. HarfBuzz 15.2.0 allows far more work:
-   once Chrome ships it, drop that sentence.
+   once Chrome ships it, drop that sentence, and put the paragraph in "What
+   the checking found" in the past tense.
+10. **HarfBuzz fixed its work limit on its own** (#6664, merged on
+    2026-11-19), before the weekly check first saw it in Chrome (2026-12-13).
+    The article says only that the check caught it in Chrome 160's beta. The
+    Chromium bug report isn't filed; if you file it, link it there.
 
 ## Where the numbers come from
 
@@ -102,5 +107,6 @@ Line numbers are main's at `f4a55b0`.
 | limits: 30 characters, 3 deep; 32 doesn't pack | `math/README.md:51`–`53`, `:286`–`291` |
 | limits: script runs, tabs, soft wraps | `math/README.md:498`–`500`, `theory/README.md:409`–`419` |
 | 0.016 and 0.045 ms per character; 1.41 MB and 1.86 MB WOFF2 | `math/README.md:117`, `:128`–`131`, `:463`, `:481`–`483` |
+| Chrome 160: 31 of 393 lines and 3 of 563; the weekly check; rules in order of use, 9 and 15 times faster | `math/README.md:93`–`98`, `:216`–`229`, `:271`–`276`, `:435`–`449` |
 | Chrome 160 and 161: a few deeply nested formulas stay as typed | `math/README.md:435`–`449`, `:494`–`495` |
 | prior art and the novelty claim | `README.md:255`–`314` |

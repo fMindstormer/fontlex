@@ -173,6 +173,18 @@ glyph ids 32,768 apart
 test lines wrong in Chrome 158. The builds now order glyphs so that no
 rule can mix up such a pair.
 
+**HarfBuzz's work limit, in Chrome 160.** HarfBuzz stops applying a font's
+rules once a line has used up a budget of work. The version in Chrome 160
+also charges for every glyph a rule skips, which left 31 of Relaxed Math's
+393 test lines partly or wholly as typed, the quadratic formula among them,
+and 3 of Fontlex Math's 563. The first weekly check in the newest browsers
+caught it while Chrome 160 was in beta. HarfBuzz 15.2.0 already had a fix
+([harfbuzz#6664](https://github.com/harfbuzz/harfbuzz/pull/6664)), but
+Chrome doesn't ship it yet. More than half of the work was trying rules
+that didn't match, so the compiler now puts the rules that typical lines
+use first. Every test line fits the budget, and the fonts shape 9 and 15
+times faster in HarfBuzz.
+
 **WebKit measures in pieces.** WebKit draws a line shaped whole, but lays it
 out at the sum of its pieces' widths, split where the line could break, as
 between `}` and `{`. A piece of a formula shaped alone is another formula,
