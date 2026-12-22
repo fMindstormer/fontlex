@@ -2,7 +2,8 @@
 
 Drafts for presenting Fontlex on Hacker News and similar sites. Claude
 wrote them on 2026-12-12 from the repository's docs (main at 29ca3c9,
-v0.5.5). Nothing here has been posted.
+v0.5.5) and updated them on 2026-12-22 to main at `f4a55b0`, the commit of
+the 0.5.6 release draft. Nothing here has been posted.
 
 | File | What it is |
 |---|---|
@@ -27,8 +28,9 @@ posts yourself.
 2026-12-13. HN readers will click through to these files.
 
 - `README.md` said Fontlex Math runs 238 passes and has 1,635 lookups,
-  figures from earlier versions. It now says 245 and 1,653, as
-  `math/README.md`, the demo page and the font do (`e97ee3b`).
+  figures from earlier versions. It now says 245 and 1,669, as
+  `math/README.md`, the demo page and the font do (`e97ee3b`, and `c9bf190`
+  for 0.5.6's font).
 - theory/README.md's "Where to push next" (`1e7429f`) marks the column
   ruler done and no longer names a next learner font. It gives Fontlex
   Markdown's share of the glyph ids as 59%, not 97%: 24,692 styled forms,
@@ -48,12 +50,12 @@ posts yourself.
 3. **WebKit.** `engines/webkit-measure/bug-report.md` is a comment drafted
    "to post by hand" on WebKit bug 327579, so the drafts don't say it was
    reported. If you have posted it, link it.
-4. **"Chrome 158 and Firefox 158 ship HarfBuzz 14.5"** comes from
-   `math/README.md:396`. If current stable browsers ship 14.6 or later, put
-   it in the past tense.
-5. **Test counts are 0.5.5's:** 561 of 563 lines in browsers, 566 of 568
-   and 327 of 345 in DirectWrite, 447 of 514 spec examples, 10,723 lines of
-   documents.
+4. **"Chrome 158 and Firefox 158 shipped HarfBuzz 14.5"** comes from
+   `math/README.md:450`. It is in the past tense because the stable versions
+   are Chrome 159 and Firefox 162 now (2026-12-22).
+5. **Test counts are 0.5.6's,** and the same as 0.5.5's: 561 of 563 lines in
+   browsers, 566 of 568 and 327 of 345 in DirectWrite, 447 of 514 spec
+   examples, 10,723 lines of documents.
 6. **The novelty claim:** "As far as we've found, no earlier font renders
    Markdown, or lays out fractions and roots on its own" is the README's
    wording. It may be worth one more search before a large audience reads
@@ -65,32 +67,40 @@ posts yourself.
    - the HarfBuzz cache bug, as "missed every id from 32,512 to 32,767 in
      format 2 context rules";
    - "about 4,700 lookups";
-   - "eleven fonts", which counts Markdown's two editions separately.
+   - "twelve fonts", which counts Markdown's two editions separately.
+9. **Chrome 160 and 161.** Chrome 160 is due for everyone on 2027-01-05. The
+   article's "Cost" says that a few deeply nested formulas stay as typed in
+   both. Of 490 random ones nested up to 5 deep, 2 did, and all ten samples
+   on the Relaxed Math demo page fit. HarfBuzz 15.2.0 allows far more work:
+   once Chrome ships it, drop that sentence.
 
 ## Where the numbers come from
 
+Line numbers are main's at `f4a55b0`.
+
 | Claim | Source |
 |---|---|
-| eleven fonts | `README.md:348` |
+| twelve fonts | `README.md:348` |
 | 65,535 glyphs, about 4,700 lookups, 6,550 subtables, 4,096 operations per character | `README.md:107`–`112`, `theory/README.md:73`–`89` |
 | a rational function; one change of direction (Elgot and Mezei, 1965) | `README.md:95`–`102` |
 | ruler: 110,403 glyphs as variants, 199 on slots | `README.md:134`–`137` |
 | Markdown: 43 passes right to left, then 22 left to right | `markdown/README.md:146`–`148` |
 | Markdown: six more changes of direction, about 14,000 states, 226 lookups (839 with nested), 38,781 glyphs | `README.md:148`–`157` |
 | Markdown: 447 of 514 one-line spec examples, 10,723 lines of documents | `markdown/README.md:48`, `:52` |
-| Math: four tracks, 245 passes, base-16 digits, movers | `math/README.md:160`–`191` |
-| Math: 178,000 subtables; 1,653 lookups and 40,944 glyphs now | `math/README.md:207`–`215`, `:108` |
-| Relaxed Math: 124 passes; 461,327 lines, 311 constructs | `math/README.md:347`, `:334`–`337` |
-| Relaxed Math: 113,000 glyphs at first, 53,187 now | `README.md:202`–`205`, `math/README.md:407` |
+| Math: four tracks, 245 passes, base-16 digits, movers | `math/README.md:169`–`200` |
+| Math: 178,000 subtables; 1,669 lookups and 40,944 glyphs now | `math/README.md:231`–`239`, `:115` |
+| Relaxed Math: 124 passes; 461,327 lines, 311 constructs | `math/README.md:384`, `:371`–`374` |
+| Relaxed Math: 113,000 glyphs at first, 53,187 now | `README.md:202`–`205`, `math/README.md:461` |
 | reference models; HarfBuzz and Core Text; screenshots | `README.md:224`–`237` |
-| 561 of 563 lines in Chromium and Firefox | `math/README.md:88`–`91` |
+| 561 of 563 lines in Chromium and Firefox | `math/README.md:88`–`98` |
 | CI rebuild byte for byte, WOFF2 by the fonts it holds | `.github/workflows/checks.yml:29`–`39` |
-| English and French lists not yet reviewed | `README.md:239`–`243` |
-| harfbuzz#6418 | `README.md:245`–`251`, `theory/README.md:444`–`466` |
-| harfbuzz#6320; Chrome 158 drew 32 of 388 lines wrong | `theory/README.md:467`–`474`, `math/README.md:396`–`405` |
-| WebKit measures in pieces; 1.5 KB test font | `math/README.md:279`–`287`, `engines/webkit-measure/README.md` |
+| English and French lists not yet reviewed | `README.md:239`–`242` |
+| harfbuzz#6418 | `README.md:244`–`250`, `theory/README.md:444`–`466` |
+| harfbuzz#6320; Chrome 158 drew 32 of 388 lines wrong | `theory/README.md:467`–`474`, `math/README.md:450`–`459` |
+| WebKit measures in pieces; 1.5 KB test font | `math/README.md:316`–`324`, `engines/webkit-measure/README.md` |
 | DirectWrite: 327 of 345, 566 of 568; 386 KB to 40 KB | `engines/README.md:28`–`40`, `:64`–`73` |
-| limits: 30 characters, 3 deep; 32 doesn't pack | `math/README.md:51`–`53`, `:249`–`254` |
-| limits: script runs, tabs, soft wraps | `math/README.md:442`–`444`, `theory/README.md:409`–`419` |
-| 0.23 ms per character; 1.37 MB and 1.76 MB WOFF2 | `math/README.md:110`, `:121`–`123`, `:409` |
-| prior art and the novelty claim | `README.md:256`–`315` |
+| limits: 30 characters, 3 deep; 32 doesn't pack | `math/README.md:51`–`53`, `:286`–`291` |
+| limits: script runs, tabs, soft wraps | `math/README.md:498`–`500`, `theory/README.md:409`–`419` |
+| 0.016 and 0.045 ms per character; 1.41 MB and 1.86 MB WOFF2 | `math/README.md:117`, `:128`–`131`, `:463`, `:481`–`483` |
+| Chrome 160 and 161: a few deeply nested formulas stay as typed | `math/README.md:435`–`449`, `:494`–`495` |
+| prior art and the novelty claim | `README.md:255`–`314` |

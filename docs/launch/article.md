@@ -20,7 +20,7 @@ text, and the characters never change: copy the fraction and you paste
 [live demo](https://fmindstormer.github.io/fontlex/relaxed-math.html#try)
 in Chrome.
 
-Relaxed Math is one of eleven fonts the Fontlex compilers build. Others
+Relaxed Math is one of twelve fonts the Fontlex compilers build. Others
 render GitHub Flavored Markdown with the markup hidden, typeset a subset of
 LaTeX, or highlight Python and JavaScript with a lexer compiled from a YAML
 spec.
@@ -119,7 +119,7 @@ the bar and down to the denominator. The first compiler emitted 178,000
 lookup subtables, where the format holds a few thousand lookups.
 Class-based rules, one pool of nested lookups shared by every pass, and a
 two-step substitution brought it within the limit: Fontlex Math now has
-1,653 substitution lookups and 40,944 glyphs.
+1,669 substitution lookups and 40,944 glyphs.
 
 Relaxed Math adds a compiler front end. 124 passes parse plain-text math
 and rewrite it, inside the font, as the LaTeX that Fontlex Math lays out:
@@ -169,7 +169,7 @@ it was fixed within a day; the fix shipped in HarfBuzz 15.0.0.
 **HarfBuzz, ids 32,768 apart.** Before 14.6.0, the same cache also mixed up
 glyph ids 32,768 apart
 ([harfbuzz#6320](https://github.com/harfbuzz/harfbuzz/issues/6320)). Chrome
-158 and Firefox 158 ship 14.5, and Relaxed Math 0.5.0 drew 32 of its 388
+158 and Firefox 158 shipped 14.5, and Relaxed Math 0.5.0 drew 32 of its 388
 test lines wrong in Chrome 158. The builds now order glyphs so that no
 rule can mix up such a pair.
 
@@ -203,9 +203,11 @@ does.
 - **Script runs.** Chrome and Firefox shape Greek and Latin letters as
   separate runs, so `e^(iπ)` stays text there, while WebKit lays it out.
   Chrome also starts over at every tab, and Safari at soft line wraps.
-- **Cost.** Every pass visits the whole run: Fontlex Math takes about
-  0.23 ms per character in HarfBuzz. The math fonts are 1.37 MB and 1.76 MB
-  as WOFF2.
+- **Cost.** Every pass visits the whole run: in HarfBuzz, Fontlex Math takes
+  about 0.016 ms per character and Relaxed Math 0.045 ms. The HarfBuzz in
+  Chrome 160 and 161 counts more of that work against its limit, so there a
+  few deeply nested formulas stay partly or wholly as typed. The math fonts
+  are 1.41 MB and 1.86 MB as WOFF2.
 - **Not a math engine.** Big operators take their limits beside them,
   delimiters come in three heights, and the caret stays at a fraction's
   start.

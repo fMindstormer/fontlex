@@ -29,7 +29,7 @@ Why these:
 - A Show HN title starts with "Show HN" and says what people can try. HN
   asks for no capitals or exclamation marks to stand out, and no saying how
   good the thing is.
-- They present the project, not v0.5.5: HN says new versions and feature
+- They present the project, not a release: HN says new versions and feature
   releases generally don't make a Show HN.
 
 ## Text
